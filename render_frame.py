@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Sprite compositor -- renders a FarmState into a PNG frame."""
+
+import sys
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont
+
+from parse_save import FarmState
+from sprite_map import (
+    get_crop_sprite, get_craftable_sprite, get_object_sprite,
+    get_hoe_dirt_sprite, get_tree_sprite, get_building_sprite,
+    get_resource_clump_sprite, get_grass_sprite,
+)
+from farm_base import get_base, TILE, CANVAS_W, CANVAS_H
+
+ASSETS_DIR = Path(__file__).parent / "assets"
+TEXT_BAR_H = 40
+FRAME_W = CANVAS_W
+FRAME_H = CANVAS_H + TEXT_BAR_H
+
+
+class SpriteSheetCache:
+    """Lazily loads and caches sprite sheets."""
+
+    def __init__(self):
+        self._cache: dict[str, Image.Image] = {}
+
+    def get(self, name: str) -> Image.Image | None:
+        if name in self._cache:
+            return self._cache[name]
+        path = ASSETS_DIR / (name + ".png")
+        if not path.exists():
+            self._cache[name] = None
+            return None
+        img = Image.open(path).convert("RGBA")
+        self._cache[name] = img
+        return img
+
+
+_sheets = SpriteSheetCache()
+
+
+def _paste_alpha(canvas: Image.Image, sprite: Image.Image, x: int, y: int):
+    """Paste sprite onto canvas using alpha compositing."""
+    if sprite is None:
+        return
+    # Adjust for sprites taller than one tile (offset upward)
+    paste_y = y - (sprite.height - TILE)
+    # Clamp to canvas bounds
+    if paste_y < 0:
+        sprite = sprite.crop((0, -paste_y, sprite.width, sprite.height))
+        paste_y = 0
+    if x < 0:
+        sprite = sprite.crop((-x, 0, sprite.width, sprite.height))
+        x = 0
+    if x + sprite.width > canvas.width:
+        sprite = sprite.crop((0, 0, canvas.width - x, sprite.height))
+    if paste_y + sprite.height > canvas.height:
+        sprite = sprite.crop((0, 0, sprite.width, canvas.height - paste_y))
+    if sprite.width <= 0 or sprite.height <= 0:
+        return
+    canvas.paste(sprite, (x, paste_y), sprite)
+
+
+def render_frame(state: FarmState, frame_num: int) -> Image.Image:
+    """Render a complete farm frame from a FarmState."""
+    canvas = Image.new("RGBA", (FRAME_W, FRAME_H), (0, 0, 0, 255))
+
+    # 1. Base terrain
+    base = get_base(state.season)
+    canvas.paste(base, (0, 0))
+
+    # Get sprite sheets
+    crops_sheet = _sheets.get("crops")
+    craftables_sheet = _sheets.get("Craftables")
+    objects_sheet = _sheets.get("springobjects")
+    grass_sheet = _sheets.get("grass")
+
+    hoe_dirt_name = {
+        "spring": "hoeDirt", "summer": "hoeDirtDark",
+        "fall": "hoeDirt", "winter": "hoeDirtSnow",
+    }.get(state.season, "hoeDirt")
+    hoe_dirt_sheet = _sheets.get(hoe_dirt_name)
+
+    # 2. Flooring/paths
+    for fl in state.flooring:
+        px, py = fl.x * TILE, fl.y * TILE
+        # Simple gray path tile as placeholder
+        draw = ImageDraw.Draw(canvas)
+        draw.rectangle([px, py, px + TILE - 1, py + TILE - 1],
+                       fill=(160, 150, 140, 220))
+
+    # 3. HoeDirt tiles (tilled soil)
+    for hd in state.hoe_dirt:
+        px, py = hd.x * TILE, hd.y * TILE
+        if hoe_dirt_sheet:
+            dirt = get_hoe_dirt_sprite(hoe_dirt_sheet, hd.is_watered)
+            canvas.paste(dirt, (px, py), dirt)
+        else:
+            color = (80, 50, 30, 200) if not hd.is_watered else (50, 30, 20, 200)
+            draw = ImageDraw.Draw(canvas)
+            draw.rectangle([px, py, px + TILE - 1, py + TILE - 1], fill=color)
+
+    # 4. Crops
+    for hd in state.hoe_dirt:
+        if hd.crop is None:
+            continue
+        c = hd.crop
+        px, py = c.x * TILE, c.y * TILE
+        if c.dead:
+            draw = ImageDraw.Draw(canvas)
+            draw.rectangle([px, py, px + TILE - 1, py + TILE - 1],
+                           fill=(80, 60, 40, 180))
+            continue
+        if crops_sheet:
+            sprite = get_crop_sprite(crops_sheet, c.row_in_sprite_sheet, c.current_phase)
+            _paste_alpha(canvas, sprite, px, py)
+
+    # 5. Grass tufts
+    for g in state.grass:
+        px, py = g.x * TILE, g.y * TILE
+        if grass_sheet:
+            sprite = get_grass_sprite(grass_sheet, g.grass_type)
+            _paste_alpha(canvas, sprite, px, py)
+
+    # 6. Resource clumps
+    for rc in state.resource_clumps:
+        px, py = rc.x * TILE, rc.y * TILE
+        if objects_sheet:
+            sprite = get_resource_clump_sprite(
+                objects_sheet, rc.parent_sheet_index, rc.width, rc.height
+            )
+            canvas.paste(sprite, (px, py), sprite)
+        else:
+            color = (101, 67, 33, 200) if rc.parent_sheet_index in (600, 602) else (128, 128, 128, 200)
+            draw = ImageDraw.Draw(canvas)
+            w, h = rc.width * TILE, rc.height * TILE
+            draw.rectangle([px, py, px + w - 1, py + h - 1], fill=color)
+
+    # 7. Small objects (weeds, stones, fences, placed items)
+    for obj in state.objects:
+        px, py = obj.x * TILE, obj.y * TILE
+        if objects_sheet:
+            sprite = get_object_sprite(objects_sheet, obj.parent_sheet_index)
+            _paste_alpha(canvas, sprite, px, py)
+
+    # 8. Big craftables (kegs, sprinklers, machines)
+    for obj in state.big_craftables:
+        px, py = obj.x * TILE, obj.y * TILE
+        if craftables_sheet:
+            sprite = get_craftable_sprite(craftables_sheet, obj.parent_sheet_index)
+            _paste_alpha(canvas, sprite, px, py)
+
+    # 9. Trees
+    for t in state.trees:
+        px, py = t.x * TILE, t.y * TILE
+        sprite = get_tree_sprite(t.tree_type, state.season, t.growth_stage, t.stump)
+        if sprite:
+            _paste_alpha(canvas, sprite, px, py)
+
+    # 10. Buildings
+    for bld in state.buildings:
+        sprite = get_building_sprite(bld.building_type)
+        if sprite:
+            px = bld.x * TILE
+            # Buildings are placed at their top-left tile, but the sprite
+            # may be taller than the tile footprint (e.g. barn roof extends up).
+            # Place so the bottom of the sprite aligns with bottom of footprint.
+            py = (bld.y + bld.height) * TILE - sprite.height
+            if py < 0:
+                sprite = sprite.crop((0, -py, sprite.width, sprite.height))
+                py = 0
+            if px + sprite.width > CANVAS_W:
+                sprite = sprite.crop((0, 0, CANVAS_W - px, sprite.height))
+            if py + sprite.height > CANVAS_H:
+                sprite = sprite.crop((0, 0, sprite.width, CANVAS_H - py))
+            if sprite.width > 0 and sprite.height > 0:
+                canvas.paste(sprite, (px, py), sprite)
+        else:
+            # Fallback colored rectangle
+            px, py = bld.x * TILE, bld.y * TILE
+            w, h = bld.width * TILE, bld.height * TILE
+            draw = ImageDraw.Draw(canvas)
+            draw.rectangle([px, py, px + w - 1, py + h - 1],
+                           fill=(180, 120, 80, 200),
+                           outline=(100, 60, 30, 255))
+
+    # 11. Text overlay
+    _draw_text_bar(canvas, state, frame_num)
+
+    return canvas
+
+
+def _draw_text_bar(canvas: Image.Image, state: FarmState, frame_num: int):
+    """Draw the day/season/year text bar at the bottom."""
+    draw = ImageDraw.Draw(canvas)
+    bar_y = CANVAS_H
+    draw.rectangle([0, bar_y, FRAME_W - 1, FRAME_H - 1], fill=(20, 20, 20, 230))
+
+    text = f"Day {state.day} of {state.season.capitalize()}, Year {state.year}"
+
+    # Try to use a reasonable font
+    try:
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 22)
+    except (IOError, OSError):
+        try:
+            font = ImageFont.truetype("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", 22)
+        except (IOError, OSError):
+            font = ImageFont.load_default()
+
+    bbox = draw.textbbox((0, 0), text, font=font)
+    tw = bbox[2] - bbox[0]
+    th = bbox[3] - bbox[1]
+    tx = (FRAME_W - tw) // 2
+    ty = bar_y + (TEXT_BAR_H - th) // 2
+    draw.text((tx, ty), text, fill=(255, 255, 255, 255), font=font)

@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""XML parser -- extracts farm state from Stardew Valley save XML."""
+
+from dataclasses import dataclass, field
+from lxml import etree
+
+
+@dataclass
+class TreeData:
+    x: int
+    y: int
+    tree_type: int
+    growth_stage: int
+    stump: bool
+    tapped: bool
+    flipped: bool
+
+
+@dataclass
+class CropData:
+    x: int
+    y: int
+    is_watered: bool
+    row_in_sprite_sheet: int
+    current_phase: int
+    dead: bool
+    full_grown: bool
+    raised_seeds: bool
+    flip: bool
+
+
+@dataclass
+class HoeDirtData:
+    x: int
+    y: int
+    is_watered: bool
+    crop: CropData | None
+
+
+@dataclass
+class ObjectData:
+    x: int
+    y: int
+    name: str
+    parent_sheet_index: int
+    big_craftable: bool
+    flipped: bool
+
+
+@dataclass
+class BuildingData:
+    x: int
+    y: int
+    width: int
+    height: int
+    building_type: str
+
+
+@dataclass
+class ResourceClumpData:
+    x: int
+    y: int
+    width: int
+    height: int
+    parent_sheet_index: int
+
+
+@dataclass
+class GrassData:
+    x: int
+    y: int
+    grass_type: int
+    num_weeds: int
+
+
+@dataclass
+class FlooringData:
+    x: int
+    y: int
+    which_floor: int
+
+
+@dataclass
+class FarmState:
+    season: str
+    day: int
+    year: int
+    trees: list[TreeData] = field(default_factory=list)
+    hoe_dirt: list[HoeDirtData] = field(default_factory=list)
+    objects: list[ObjectData] = field(default_factory=list)
+    big_craftables: list[ObjectData] = field(default_factory=list)
+    buildings: list[BuildingData] = field(default_factory=list)
+    resource_clumps: list[ResourceClumpData] = field(default_factory=list)
+    grass: list[GrassData] = field(default_factory=list)
+    flooring: list[FlooringData] = field(default_factory=list)
+
+
+NS = {"xsi": "http://www.w3.org/2001/XMLSchema-instance"}
+
+
+def _int(el, tag, default=0):
+    node = el.find(tag)
+    if node is not None and node.text:
+        return int(node.text)
+    return default
+
+
+def _bool(el, tag, default=False):
+    node = el.find(tag)
+    if node is not None and node.text:
+        return node.text.lower() == "true"
+    return default
+
+
+def _text(el, tag, default=""):
+    node = el.find(tag)
+    if node is not None and node.text:
+        return node.text
+    return default
+
+
+def parse_save(xml_bytes: bytes) -> FarmState:
+    tree = etree.fromstring(xml_bytes)
+
+    # Season, day, year
+    season = _text(tree, "currentSeason", "spring")
+    day = _int(tree, "dayOfMonth", 1)
+    year = _int(tree, "year", 1)
+
+    # If these fail, try the saveGame-level fields
+    if day == 0:
+        day = _int(tree, "dayOfMonthForSaveGame", 1)
+    if year == 0:
+        year = _int(tree, "yearForSaveGame", 1)
+
+    # Find the Farm location
+    farms = tree.xpath('.//GameLocation[@xsi:type="Farm"]', namespaces=NS)
+    if not farms:
+        return FarmState(season=season, day=day, year=year)
+    farm = farms[0]
+
+    state = FarmState(season=season, day=day, year=year)
+
+    # Parse objects (small objects + big craftables)
+    for item in farm.findall(".//objects/item"):
+        key = item.find("key/Vector2")
+        obj = item.find("value/Object")
+        if key is None or obj is None:
+            continue
+
+        x = int(float(key.findtext("X", "0")))
+        y = int(float(key.findtext("Y", "0")))
+        name = _text(obj, "name", "")
+        psi = _int(obj, "parentSheetIndex")
+        big = _bool(obj, "bigCraftable")
+        flipped = _bool(obj, "flipped")
+
+        od = ObjectData(x=x, y=y, name=name, parent_sheet_index=psi,
+                        big_craftable=big, flipped=flipped)
+        if big:
+            state.big_craftables.append(od)
+        else:
+            state.objects.append(od)
+
+    # Parse terrain features
+    for item in farm.findall(".//terrainFeatures/item"):
+        key = item.find("key/Vector2")
+        tf = item.find("value/TerrainFeature")
+        if key is None or tf is None:
+            continue
+
+        x = int(float(key.findtext("X", "0")))
+        y = int(float(key.findtext("Y", "0")))
+        tf_type = tf.get("{http://www.w3.org/2001/XMLSchema-instance}type", "")
+
+        if tf_type == "Tree":
+            state.trees.append(TreeData(
+                x=x, y=y,
+                tree_type=_int(tf, "treeType", 1),
+                growth_stage=_int(tf, "growthStage"),
+                stump=_bool(tf, "stump"),
+                tapped=_bool(tf, "tapped"),
+                flipped=_bool(tf, "flipped"),
+            ))
+        elif tf_type == "HoeDirt":
+            is_watered = _int(tf, "state") == 1
+            crop_el = tf.find("crop")
+            crop = None
+            if crop_el is not None and crop_el.findtext("rowInSpriteSheet") is not None:
+                crop = CropData(
+                    x=x, y=y,
+                    is_watered=is_watered,
+                    row_in_sprite_sheet=_int(crop_el, "rowInSpriteSheet"),
+                    current_phase=_int(crop_el, "currentPhase"),
+                    dead=_bool(crop_el, "dead"),
+                    full_grown=_bool(crop_el, "fullGrown"),
+                    raised_seeds=_bool(crop_el, "raisedSeeds"),
+                    flip=_bool(crop_el, "flip"),
+                )
+            state.hoe_dirt.append(HoeDirtData(
+                x=x, y=y, is_watered=is_watered, crop=crop
+            ))
+        elif tf_type == "Grass":
+            state.grass.append(GrassData(
+                x=x, y=y,
+                grass_type=_int(tf, "grassType", 1),
+                num_weeds=_int(tf, "numberOfWeeds", 4),
+            ))
+        elif tf_type == "Flooring":
+            state.flooring.append(FlooringData(
+                x=x, y=y,
+                which_floor=_int(tf, "whichFloor"),
+            ))
+
+    # Parse buildings
+    for bld in farm.findall(".//buildings/Building"):
+        state.buildings.append(BuildingData(
+            x=_int(bld, "tileX"),
+            y=_int(bld, "tileY"),
+            width=_int(bld, "tilesWide"),
+            height=_int(bld, "tilesHigh"),
+            building_type=_text(bld, "buildingType", ""),
+        ))
+
+    # Parse resource clumps
+    for rc in farm.findall(".//resourceClumps/ResourceClump"):
+        tile = rc.find("tile")
+        if tile is None:
+            continue
+        state.resource_clumps.append(ResourceClumpData(
+            x=int(float(tile.findtext("X", "0"))),
+            y=int(float(tile.findtext("Y", "0"))),
+            width=_int(rc, "width", 2),
+            height=_int(rc, "height", 2),
+            parent_sheet_index=_int(rc, "parentSheetIndex"),
+        ))
+
+    return state

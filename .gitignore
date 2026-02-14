@@ -1,0 +1,7 @@
+.venv/
+node_modules/
+assets/
+frames/
+output/
+__pycache__/
+*.pyc
