@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Main orchestrator -- iterates git commits and renders farm frames."""
 
+import argparse
 import subprocess
 import sys
 import time
@@ -9,16 +10,16 @@ from pathlib import Path
 from parse_save import parse_save
 from render_frame import render_frame
 
-SAVE_REPO = Path("/home/USERNAME/.config/StardewValley/Saves/YourFarm_123456789")
-SAVE_FILE = "YourFarm_123456789"
-FRAMES_DIR = Path(__file__).parent / "frames"
+DEFAULT_SAVE_REPO = Path("/home/USERNAME/.config/StardewValley/Saves/YourFarm_123456789")
+DEFAULT_SAVE_FILE = "YourFarm_123456789"
+DEFAULT_FRAMES_DIR = Path(__file__).parent / "frames"
 
 
-def get_commits() -> list[tuple[str, str]]:
+def get_commits(save_repo: Path) -> list[tuple[str, str]]:
     """Get all commits in chronological order. Returns [(hash, message), ...]."""
     result = subprocess.run(
         ["git", "log", "--oneline", "--reverse"],
-        capture_output=True, text=True, cwd=SAVE_REPO
+        capture_output=True, text=True, cwd=save_repo
     )
     if result.returncode != 0:
         print(f"git log failed: {result.stderr}", file=sys.stderr)
@@ -33,11 +34,11 @@ def get_commits() -> list[tuple[str, str]]:
     return commits
 
 
-def get_save_xml(commit_hash: str) -> bytes:
+def get_save_xml(commit_hash: str, save_repo: Path, save_file: str) -> bytes:
     """Extract save XML from a git commit."""
     result = subprocess.run(
-        ["git", "show", f"{commit_hash}:{SAVE_FILE}"],
-        capture_output=True, cwd=SAVE_REPO
+        ["git", "show", f"{commit_hash}:{save_file}"],
+        capture_output=True, cwd=save_repo
     )
     if result.returncode != 0:
         raise RuntimeError(f"git show failed for {commit_hash}: {result.stderr.decode()}")
@@ -45,16 +46,29 @@ def get_save_xml(commit_hash: str) -> bytes:
 
 
 def main():
-    FRAMES_DIR.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description="Render farm timelapse frames from a git-tracked save.")
+    parser.add_argument("--save-repo", type=Path, default=DEFAULT_SAVE_REPO,
+                        help="Path to the git-tracked save directory")
+    parser.add_argument("--save-file", default=DEFAULT_SAVE_FILE,
+                        help="Name of the save file inside the repo")
+    parser.add_argument("--frames-dir", type=Path, default=DEFAULT_FRAMES_DIR,
+                        help="Output directory for rendered frames")
+    args = parser.parse_args()
 
-    commits = get_commits()
+    save_repo = args.save_repo.resolve()
+    save_file = args.save_file
+    frames_dir = args.frames_dir.resolve()
+
+    frames_dir.mkdir(parents=True, exist_ok=True)
+
+    commits = get_commits(save_repo)
     total = len(commits)
     print(f"Found {total} commits to process")
 
     start_time = time.time()
 
     for i, (commit_hash, message) in enumerate(commits):
-        frame_path = FRAMES_DIR / f"frame_{i:04d}.png"
+        frame_path = frames_dir / f"frame_{i:04d}.png"
 
         # Skip if frame already exists
         if frame_path.exists():
@@ -62,7 +76,7 @@ def main():
             continue
 
         try:
-            xml_bytes = get_save_xml(commit_hash)
+            xml_bytes = get_save_xml(commit_hash, save_repo, save_file)
             state = parse_save(xml_bytes)
             img = render_frame(state, i)
             img.save(str(frame_path), "PNG")

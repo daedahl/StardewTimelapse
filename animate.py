@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Assembles frame PNGs into GIF and MP4."""
 
+import argparse
 import shutil
 import subprocess
 import sys
@@ -8,8 +9,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 import imageio_ffmpeg
 
-FRAMES_DIR = Path(__file__).parent / "frames"
-OUTPUT_DIR = Path(__file__).parent / "output"
+DEFAULT_FRAMES_DIR = Path(__file__).parent / "frames"
+DEFAULT_OUTPUT_DIR = Path(__file__).parent / "output"
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()  # bundled binary, no snap restrictions
 
 FPS = 5
@@ -40,16 +41,16 @@ def make_title_card(text: str, width: int, height: int) -> Image.Image:
     return img
 
 
-def get_frames() -> list[Path]:
-    frames = sorted(FRAMES_DIR.glob("frame_*.png"))
+def get_frames(frames_dir: Path) -> list[Path]:
+    frames = sorted(frames_dir.glob("frame_*.png"))
     if not frames:
-        print("No frames found in", FRAMES_DIR, file=sys.stderr)
+        print("No frames found in", frames_dir, file=sys.stderr)
         sys.exit(1)
     return frames
 
 
-def make_gif():
-    frames = get_frames()
+def make_gif(frames_dir: Path, output_dir: Path):
+    frames = get_frames(frames_dir)
     print(f"Creating GIF from {len(frames)} frames...")
 
     first = Image.open(frames[0])
@@ -69,8 +70,8 @@ def make_gif():
         images.append(img)
         durations.append(FRAME_DURATION_MS)
 
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    gif_path = OUTPUT_DIR / "farm_timelapse.gif"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    gif_path = output_dir / "farm_timelapse.gif"
 
     images[0].save(
         str(gif_path),
@@ -84,11 +85,11 @@ def make_gif():
     print(f"GIF saved: {gif_path} ({size_mb:.1f} MB)")
 
 
-def make_mp4():
+def make_mp4(frames_dir: Path, output_dir: Path):
     """Create MP4 by piping raw frames to bundled ffmpeg via stdin."""
-    frames = get_frames()
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    mp4_path = OUTPUT_DIR / "farm_timelapse.mp4"
+    frames = get_frames(frames_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    mp4_path = output_dir / "farm_timelapse.mp4"
 
     first = Image.open(frames[0])
     w, h = first.size
@@ -149,8 +150,25 @@ def make_mp4():
 
 
 def main():
-    make_gif()
-    make_mp4()
+    parser = argparse.ArgumentParser(description="Assemble rendered frames into GIF and/or MP4.")
+    parser.add_argument("--frames-dir", type=Path, default=DEFAULT_FRAMES_DIR,
+                        help="Directory containing frame_*.png files")
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR,
+                        help="Output directory for GIF/MP4")
+    parser.add_argument("-g", "--gif-only", action="store_true", help="Only produce GIF")
+    parser.add_argument("-m", "--mp4-only", action="store_true", help="Only produce MP4")
+    args = parser.parse_args()
+
+    frames_dir = args.frames_dir.resolve()
+    output_dir = args.output_dir.resolve()
+
+    if args.gif_only:
+        make_gif(frames_dir, output_dir)
+    elif args.mp4_only:
+        make_mp4(frames_dir, output_dir)
+    else:
+        make_gif(frames_dir, output_dir)
+        make_mp4(frames_dir, output_dir)
 
 
 if __name__ == "__main__":
