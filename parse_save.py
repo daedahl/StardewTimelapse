@@ -48,6 +48,14 @@ class ObjectData:
 
 
 @dataclass
+class FenceData:
+    x: int
+    y: int
+    which_type: int  # 1=wood, 2=stone, 3=iron, 5=hardwood
+    is_gate: bool
+
+
+@dataclass
 class BuildingData:
     x: int
     y: int
@@ -89,6 +97,7 @@ class FarmState:
     trees: list[TreeData] = field(default_factory=list)
     hoe_dirt: list[HoeDirtData] = field(default_factory=list)
     objects: list[ObjectData] = field(default_factory=list)
+    fences: list[FenceData] = field(default_factory=list)
     big_craftables: list[ObjectData] = field(default_factory=list)
     buildings: list[BuildingData] = field(default_factory=list)
     resource_clumps: list[ResourceClumpData] = field(default_factory=list)
@@ -146,7 +155,7 @@ def parse_save(xml_bytes: bytes) -> FarmState:
     state = FarmState(season=season, day=day, year=year,
                       house_upgrade_level=house_upgrade_level)
 
-    # Parse objects (small objects + big craftables)
+    # Parse objects (small objects + big craftables + fences)
     for item in farm.findall(".//objects/item"):
         key = item.find("key/Vector2")
         obj = item.find("value/Object")
@@ -155,6 +164,17 @@ def parse_save(xml_bytes: bytes) -> FarmState:
 
         x = int(float(key.findtext("X", "0")))
         y = int(float(key.findtext("Y", "0")))
+
+        # Fences have xsi:type="Fence" on the Object element
+        xsi_type = obj.get("{http://www.w3.org/2001/XMLSchema-instance}type", "")
+        if xsi_type == "Fence":
+            state.fences.append(FenceData(
+                x=x, y=y,
+                which_type=_int(obj, "whichType", 1),
+                is_gate=_bool(obj, "isGate"),
+            ))
+            continue
+
         name = _text(obj, "name", "")
         psi = _int(obj, "parentSheetIndex")
         big = _bool(obj, "bigCraftable")

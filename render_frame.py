@@ -10,7 +10,8 @@ from sprite_map import (
     get_crop_sprite, get_craftable_sprite, get_object_sprite,
     get_hoe_dirt_sprite, get_tree_sprite, get_building_sprite,
     get_resource_clump_sprite, get_grass_sprite, get_flooring_sprite,
-    get_farmhouse_sprite,
+    get_farmhouse_sprite, compute_fence_draw_sum, get_fence_sprite,
+    get_gate_sprite, get_broken_greenhouse_sprite,
 )
 from farm_base import get_base, TILE, CANVAS_W, CANVAS_H
 
@@ -95,11 +96,21 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
             draw.rectangle([px, py, px + TILE - 1, py + TILE - 1],
                            fill=(160, 150, 140, 220))
 
-    # 3. HoeDirt tiles (tilled soil)
+    # 3. HoeDirt tiles (tilled soil) with adjacency tiling
+    hoe_dirt_positions = {(hd.x, hd.y) for hd in state.hoe_dirt}
     for hd in state.hoe_dirt:
         px, py = hd.x * TILE, hd.y * TILE
         if hoe_dirt_sheet:
-            dirt = get_hoe_dirt_sprite(hoe_dirt_sheet, hd.is_watered)
+            mask = 0
+            if (hd.x, hd.y - 1) in hoe_dirt_positions:
+                mask |= 1  # North
+            if (hd.x + 1, hd.y) in hoe_dirt_positions:
+                mask |= 2  # East
+            if (hd.x, hd.y + 1) in hoe_dirt_positions:
+                mask |= 4  # South
+            if (hd.x - 1, hd.y) in hoe_dirt_positions:
+                mask |= 8  # West
+            dirt = get_hoe_dirt_sprite(hoe_dirt_sheet, hd.is_watered, mask)
             canvas.paste(dirt, (px, py), dirt)
         else:
             color = (80, 50, 30, 200) if not hd.is_watered else (50, 30, 20, 200)
@@ -142,7 +153,29 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
             w, h = rc.width * TILE, rc.height * TILE
             draw.rectangle([px, py, px + w - 1, py + h - 1], fill=color)
 
-    # 7. Small objects (weeds, stones, fences, placed items)
+    # 7. Fences
+    fence_positions = {(f.x, f.y) for f in state.fences}
+    fence_by_pos = {(f.x, f.y): f for f in state.fences}
+    for f in state.fences:
+        sheet = _sheets.get(f"fences/Fence{f.which_type}")
+        if not sheet and f.is_gate:
+            # Gates (whichType=4) use a neighbor's fence sheet
+            for nx, ny in [(f.x-1, f.y), (f.x+1, f.y), (f.x, f.y-1), (f.x, f.y+1)]:
+                nb = fence_by_pos.get((nx, ny))
+                if nb and not nb.is_gate:
+                    sheet = _sheets.get(f"fences/Fence{nb.which_type}")
+                    if sheet:
+                        break
+        if not sheet:
+            continue
+        draw_sum = compute_fence_draw_sum(f.x, f.y, fence_positions)
+        if f.is_gate:
+            sprite = get_gate_sprite(sheet, draw_sum)
+        else:
+            sprite = get_fence_sprite(sheet, draw_sum)
+        _paste_alpha(canvas, sprite, f.x * TILE, f.y * TILE)
+
+    # 8. Small objects (weeds, stones, placed items)
     for obj in state.objects:
         px, py = obj.x * TILE, obj.y * TILE
         if objects_sheet:
@@ -151,7 +184,7 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
                 sprite = sprite.transpose(Image.FLIP_LEFT_RIGHT)
             _paste_alpha(canvas, sprite, px, py)
 
-    # 8. Big craftables (kegs, sprinklers, machines)
+    # 9. Big craftables (kegs, sprinklers, machines)
     for obj in state.big_craftables:
         px, py = obj.x * TILE, obj.y * TILE
         if craftables_sheet:
@@ -160,7 +193,7 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
                 sprite = sprite.transpose(Image.FLIP_LEFT_RIGHT)
             _paste_alpha(canvas, sprite, px, py)
 
-    # 9. Trees
+    # 10. Trees
     for t in state.trees:
         sprite = get_tree_sprite(t.tree_type, state.season, t.growth_stage, t.stump)
         if sprite:
@@ -171,14 +204,25 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
             py = t.y * TILE
             _paste_alpha(canvas, sprite, px, py)
 
-    # 10. Farmhouse (fixed map feature, not in save XML building list)
+    # 11. Farmhouse (fixed map feature, not in save XML building list)
     farmhouse = get_farmhouse_sprite(state.house_upgrade_level)
     if farmhouse:
         canvas.paste(farmhouse, (930, 130), farmhouse)
 
-    # 11. Buildings
+    # 12. Buildings (+ broken greenhouse if not yet repaired)
+    has_greenhouse = any(b.building_type == "Greenhouse" for b in state.buildings)
+    if not has_greenhouse:
+        # Render broken greenhouse at the standard farm position
+        broken_gh = get_broken_greenhouse_sprite()
+        if broken_gh:
+            # Standard greenhouse: tile (25, 10), 7 wide x 6 tall
+            # Bottom-align sprite to footprint bottom, same as other buildings
+            gh_px = 25 * TILE
+            gh_py = (10 + 6) * TILE - broken_gh.height
+            canvas.paste(broken_gh, (gh_px, gh_py), broken_gh)
+
     for bld in state.buildings:
-        sprite = get_building_sprite(bld.building_type)
+        sprite = get_building_sprite(bld.building_type, bld.width)
         if sprite:
             px = bld.x * TILE
             # Buildings are placed at their top-left tile, but the sprite
@@ -203,7 +247,7 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
                            fill=(180, 120, 80, 200),
                            outline=(100, 60, 30, 255))
 
-    # 12. Text overlay
+    # 13. Text overlay
     _draw_text_bar(canvas, state, frame_num)
 
     return canvas

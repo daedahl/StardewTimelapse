@@ -286,7 +286,6 @@ def render_base_map(tbin_data: dict, season: str) -> Image.Image:
         img = _load_tilesheet_image(ts["image"], season)
         ts_images.append(img)
 
-    # Find the Back and Buildings layers
     target_layers = ["Back", "Buildings"]
 
     # Determine canvas size from the first layer

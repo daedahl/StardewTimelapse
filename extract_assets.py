@@ -60,6 +60,12 @@ XNB_FILES = {
         "Buildings/Fish Pond",
         "Buildings/houses",
     ],
+    "fences": [
+        "LooseSprites/Fence1",   # wood (whichType=1)
+        "LooseSprites/Fence2",   # stone (whichType=2)
+        "LooseSprites/Fence3",   # iron (whichType=3)
+        "LooseSprites/Fence5",   # hardwood (whichType=5)
+    ],
     "seasonal": [
         "Maps/spring_outdoorsTileSheet",
         "Maps/summer_outdoorsTileSheet",

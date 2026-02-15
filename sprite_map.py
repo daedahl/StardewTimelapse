@@ -47,18 +47,96 @@ def get_object_sprite(objects_sheet: Image.Image,
     return objects_sheet.crop((x, y, x + TILE, y + TILE))
 
 
-def get_hoe_dirt_sprite(hoe_dirt_sheet: Image.Image, is_watered: bool) -> Image.Image:
-    """Get a simple tilled soil sprite.
+# From decompiled HoeDirt.cs — neighbor bitmask: N=1, E=2, S=4, W=8
+HOE_DIRT_DRAW_GUIDE = {
+    0: 0, 1: 12, 2: 13, 3: 9, 4: 4, 5: 8,
+    6: 1, 7: 5, 8: 15, 9: 11, 10: 14, 11: 10,
+    12: 3, 13: 7, 14: 2, 15: 6,
+}
 
-    HoeDirt sheet is 192x64 (12 cols x 4 rows of 16x16 tiles).
-    The isolated (no neighbors) tile is at column 0.
-    Row 0 = dry, row 1 = watered.
+
+def get_hoe_dirt_sprite(hoe_dirt_sheet: Image.Image, is_watered: bool,
+                        neighbor_mask: int = 0) -> Image.Image:
+    """Get an adjacency-connected tilled soil sprite.
+
+    HoeDirt sheet has a 4x4 grid of 16x16 dry tiles (cols 0-3, rows 0-3)
+    and a matching 4x4 grid of watered tiles offset +64px in X (cols 4-7).
+    The drawGuide maps neighbor bitmask to a grid index (0-15).
     """
-    x = 0
-    y = TILE if is_watered else 0
+    idx = HOE_DIRT_DRAW_GUIDE.get(neighbor_mask & 0xF, 0)
+    x = (idx % 4) * TILE
+    y = (idx // 4) * TILE
     if x + TILE > hoe_dirt_sheet.width or y + TILE > hoe_dirt_sheet.height:
         return _placeholder(TILE, TILE, (139, 90, 43, 200))
-    return hoe_dirt_sheet.crop((x, y, x + TILE, y + TILE))
+    dirt = hoe_dirt_sheet.crop((x, y, x + TILE, y + TILE))
+    if is_watered:
+        wx = x + 64
+        if wx + TILE <= hoe_dirt_sheet.width:
+            watered = hoe_dirt_sheet.crop((wx, y, wx + TILE, y + TILE))
+            dirt = dirt.copy()
+            dirt.paste(watered, (0, 0), watered)
+    return dirt
+
+
+# ── Fence sprites ──────────────────────────────────────────────────────────
+
+# From decompiled Fence.cs — draw sum: E=+100, W=+10, S=+500, N=+1000
+FENCE_DRAW_GUIDE = {
+    0: 5, 10: 9, 100: 10, 110: 7, 500: 5, 510: 2,
+    600: 0, 610: 4, 1000: 3, 1010: 8, 1100: 6, 1110: 7,
+    1500: 3, 1510: 2, 1600: 0, 1610: 4,
+}
+
+
+def compute_fence_draw_sum(x: int, y: int, fence_positions: set) -> int:
+    """Compute the adjacency draw sum for a fence at (x, y)."""
+    draw_sum = 0
+    if (x + 1, y) in fence_positions:
+        draw_sum += 100   # East
+    if (x - 1, y) in fence_positions:
+        draw_sum += 10    # West
+    if (x, y + 1) in fence_positions:
+        draw_sum += 500   # South
+    if (x, y - 1) in fence_positions:
+        draw_sum += 1000  # North
+    return draw_sum
+
+
+def get_fence_sprite(fence_sheet: Image.Image, draw_sum: int) -> Image.Image:
+    """Get a 16x32 fence sprite from the fence sheet.
+
+    Fence sheets are 48px wide (3 columns of 16px). Each piece is 16x32.
+    The fenceDrawGuide maps draw_sum to a sprite index.
+    """
+    num = FENCE_DRAW_GUIDE.get(draw_sum, 5)  # 5 = isolated post fallback
+    sheet_w = fence_sheet.width
+    x = (num * 16) % sheet_w
+    y = (num * 16) // sheet_w * 32
+    if x + 16 > sheet_w or y + 32 > fence_sheet.height:
+        return _placeholder(16, 32, (139, 119, 101, 200))
+    return fence_sheet.crop((x, y, x + 16, y + 32))
+
+
+def get_gate_sprite(fence_sheet: Image.Image, draw_sum: int) -> Image.Image:
+    """Get a gate sprite from the fence sheet.
+
+    Gates use hardcoded rects. We render the closed position.
+    """
+    if draw_sum == 110:
+        # Horizontal gate (E+W neighbors)
+        x, y, w, h = 0, 128, 24, 32
+    elif draw_sum == 10:
+        # West-facing gate
+        x, y, w, h = 0, 192, 24, 48
+    elif draw_sum == 100:
+        # East-facing gate
+        x, y, w, h = 0, 240, 24, 48
+    else:
+        # Fallback to regular fence piece
+        return get_fence_sprite(fence_sheet, draw_sum)
+    if x + w > fence_sheet.width or y + h > fence_sheet.height:
+        return _placeholder(w, h, (139, 119, 101, 200))
+    return fence_sheet.crop((x, y, x + w, y + h))
 
 
 def get_tree_sprite(tree_type: int, season: str, growth_stage: int,
@@ -128,17 +206,57 @@ def get_tree_sprite(tree_type: int, season: str, growth_stage: int,
         return composite
 
 
-def get_building_sprite(building_type: str) -> Image.Image | None:
-    """Load a building PNG by type name."""
+def get_building_sprite(building_type: str, tiles_wide: int = 0) -> Image.Image | None:
+    """Load a building PNG by type name.
+
+    SDV building textures use this layout:
+      - Left half: building visual (width = tilesWide * 16)
+      - Right half: paint mask
+      - Top half: primary state (or broken for Greenhouse)
+      - Bottom half: secondary state (or repaired for Greenhouse)
+
+    For most buildings we crop to (0, 0, tilesWide*16, height/2).
+    The Greenhouse is special: the repaired sprite is in the bottom-left.
+    """
     path = ASSETS_DIR / "buildings" / (building_type + ".png")
     if not path.exists():
-        # Try common variations
         for suffix in ["", "_PaintMask"]:
             alt = ASSETS_DIR / "buildings" / (building_type + suffix + ".png")
             if alt.exists():
-                return Image.open(alt).convert("RGBA")
+                path = alt
+                break
+        else:
+            return None
+    img = Image.open(path).convert("RGBA")
+
+    # Greenhouse: repaired sprite is in the bottom-left quadrant
+    if building_type == "Greenhouse":
+        half_h = img.height // 2
+        return img.crop((0, half_h, 112, img.height))
+
+    # Other buildings: crop to left tilesWide*16, top half
+    crop_w = tiles_wide * TILE if tiles_wide > 0 else img.width
+    crop_h = img.height // 2 if img.height > 160 else img.height
+    if crop_w < img.width or crop_h < img.height:
+        img = img.crop((0, 0, min(crop_w, img.width), min(crop_h, img.height)))
+    return img
+
+
+def get_broken_greenhouse_sprite() -> Image.Image | None:
+    """Load the broken greenhouse sprite from the top-left of Greenhouse.png.
+
+    Greenhouse.png layout (240x320):
+      Top-left  (0,  0, 112, 160): Broken greenhouse
+      Top-right (112, 0, 240, 160): Broken paint mask
+      Bot-left  (0, 160, 112, 320): Repaired greenhouse
+      Bot-right (112, 160, 240, 320): Repaired paint mask
+    """
+    path = ASSETS_DIR / "buildings" / "Greenhouse.png"
+    if not path.exists():
         return None
-    return Image.open(path).convert("RGBA")
+    sheet = Image.open(path).convert("RGBA")
+    half_h = sheet.height // 2
+    return sheet.crop((0, 0, 112, half_h))
 
 
 def get_resource_clump_sprite(objects_sheet: Image.Image,
