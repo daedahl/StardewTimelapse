@@ -10,6 +10,7 @@ from sprite_map import (
     get_crop_sprite, get_craftable_sprite, get_object_sprite,
     get_hoe_dirt_sprite, get_tree_sprite, get_building_sprite,
     get_resource_clump_sprite, get_grass_sprite, get_flooring_sprite,
+    get_farmhouse_sprite,
 )
 from farm_base import get_base, TILE, CANVAS_W, CANVAS_H
 
@@ -170,7 +171,12 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
             py = t.y * TILE
             _paste_alpha(canvas, sprite, px, py)
 
-    # 10. Buildings
+    # 10. Farmhouse (fixed map feature, not in save XML building list)
+    farmhouse = get_farmhouse_sprite(state.house_upgrade_level)
+    if farmhouse:
+        canvas.paste(farmhouse, (930, 130), farmhouse)
+
+    # 11. Buildings
     for bld in state.buildings:
         sprite = get_building_sprite(bld.building_type)
         if sprite:
@@ -197,7 +203,7 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
                            fill=(180, 120, 80, 200),
                            outline=(100, 60, 30, 255))
 
-    # 11. Text overlay
+    # 12. Text overlay
     _draw_text_bar(canvas, state, frame_num)
 
     return canvas

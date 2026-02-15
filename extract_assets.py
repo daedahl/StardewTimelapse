@@ -65,11 +65,26 @@ XNB_FILES = {
         "Maps/summer_outdoorsTileSheet",
         "Maps/fall_outdoorsTileSheet",
         "Maps/winter_outdoorsTileSheet",
+        "Maps/spring_outdoorTileSheet_extra",
+        "Maps/summer_outdoorTileSheet_extra",
+        "Maps/fall_outdoorTileSheet_extra",
+        "Maps/winter_outdoorTileSheet_extra",
+        "Maps/spring_outdoorsTileSheet2",
+        "Maps/summer_outdoorsTileSheet2",
+        "Maps/fall_outdoorsTileSheet2",
+        "Maps/winter_outdoorsTileSheet2",
+    ],
+}
+
+# Non-PNG XNB files (output extension differs from .png)
+XNB_FILES_TBIN = {
+    "": [
+        "Maps/Farm",
     ],
 }
 
 
-def extract_file(xnb_rel: str, output_subdir: str) -> bool:
+def extract_file(xnb_rel: str, output_subdir: str, ext: str = ".png") -> bool:
     xnb_path = CONTENT_DIR / (xnb_rel + ".xnb")
     if not xnb_path.exists():
         print(f"  SKIP (not found): {xnb_path}")
@@ -81,7 +96,7 @@ def extract_file(xnb_rel: str, output_subdir: str) -> bool:
     else:
         out_dir = ASSETS_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / (name + ".png")
+    out_path = out_dir / (name + ext)
 
     if out_path.exists():
         print(f"  EXISTS: {out_path}")
@@ -109,6 +124,12 @@ def main():
         for xnb_rel in files:
             total += 1
             if extract_file(xnb_rel, subdir):
+                ok += 1
+
+    for subdir, files in XNB_FILES_TBIN.items():
+        for xnb_rel in files:
+            total += 1
+            if extract_file(xnb_rel, subdir, ext=".tbin"):
                 ok += 1
 
     print(f"\nDone: {ok}/{total} extracted successfully")

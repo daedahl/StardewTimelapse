@@ -94,6 +94,7 @@ class FarmState:
     resource_clumps: list[ResourceClumpData] = field(default_factory=list)
     grass: list[GrassData] = field(default_factory=list)
     flooring: list[FlooringData] = field(default_factory=list)
+    house_upgrade_level: int = 0
 
 
 NS = {"xsi": "http://www.w3.org/2001/XMLSchema-instance"}
@@ -140,7 +141,10 @@ def parse_save(xml_bytes: bytes) -> FarmState:
         return FarmState(season=season, day=day, year=year)
     farm = farms[0]
 
-    state = FarmState(season=season, day=day, year=year)
+    house_upgrade_level = _int(tree, "houseUpgradeLevel", 0)
+
+    state = FarmState(season=season, day=day, year=year,
+                      house_upgrade_level=house_upgrade_level)
 
     # Parse objects (small objects + big craftables)
     for item in farm.findall(".//objects/item"):

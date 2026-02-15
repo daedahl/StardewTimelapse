@@ -194,6 +194,23 @@ def get_flooring_sprite(flooring_sheet: Image.Image, which_floor: int) -> Image.
     return flooring_sheet.crop((x, y, x + TILE, y + TILE))
 
 
+def get_farmhouse_sprite(upgrade_level: int) -> Image.Image | None:
+    """Get farmhouse sprite for given upgrade level.
+
+    houses.png is 272x432. Each upgrade level is a 160x144 region stacked
+    vertically (levels 0-2). Crop from the left 160px at the appropriate row.
+    """
+    path = ASSETS_DIR / "buildings" / "houses.png"
+    if not path.exists():
+        return None
+    sheet = Image.open(path).convert("RGBA")
+    level = min(upgrade_level, 2)
+    top = 144 * level
+    if top + 144 > sheet.height:
+        return None
+    return sheet.crop((0, top, 160, top + 144))
+
+
 def _placeholder(w: int, h: int, color: tuple) -> Image.Image:
     """Create a solid-color placeholder sprite."""
     img = Image.new("RGBA", (w, h), color)

@@ -67,3 +67,12 @@ Save repos live as siblings in `../` (e.g., `../YourFarm_123456789/`). Each is a
 - **Systemd config and backup scripts** (`../StardewValley_Saves.md`, `../sdv-backup.sh`, etc.) — reference documentation only.
 
 Do not write, edit, move, or delete any file outside of `/home/USERNAME/.config/StardewValley/Saves/StardewTimelapse/`.
+
+## Reference Projects
+
+These open-source projects are useful references for game-accurate rendering:
+
+- **[stardew-rocks](https://github.com/nictuku/stardew-rocks)** — Go farm renderer. `view/draw_house.go` has farmhouse position (pixel 930,130) and sprite crop logic. `view/draw_tile.go` has tile-by-tile terrain rendering from tbin map data.
+- **[SDV-Summary / upload.farm](https://github.com/Sketchy502/SDV-Summary)** — Python+PIL farm renderer. `sdv/imagegeneration/farm.py` uses pre-rendered seasonal base map PNGs. `sdv/imagegeneration/assets.py` loads `houses.png` cropped as `(0, 0, 160, 144*3)`.
+- **[stardew.info planner](https://stardew.info/planner/)** — Interactive farm planner with game-accurate rendering. Source at `github.com/hpeinar/stardewplanner`.
+- **[Stardew Valley Wiki — Modding:Maps](https://stardewvalleywiki.com/Modding:Maps)** — tBIN format documentation, tile sheet layouts, layer definitions.
