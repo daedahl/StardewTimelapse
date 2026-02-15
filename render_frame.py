@@ -132,34 +132,40 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
             sprite = get_crop_sprite(crops_sheet, c.row_in_sprite_sheet, c.current_phase)
             _paste_alpha(canvas, sprite, px, py)
 
-    # 5. Grass tufts
+    # 5–10. Above-ground items, y-sorted so lower items draw on top of higher ones
+    render_queue: list[tuple[int, callable]] = []  # (tile_y, render_fn)
+
+    # Grass tufts
     for g in state.grass:
-        px, py = g.x * TILE, g.y * TILE
         if grass_sheet:
             sprite = get_grass_sprite(grass_sheet, g.grass_source_offset)
-            _paste_alpha(canvas, sprite, px, py)
+            if sprite:
+                px, py = g.x * TILE, g.y * TILE
+                render_queue.append((g.y, lambda s=sprite, x=px, y=py: _paste_alpha(canvas, s, x, y)))
 
-    # 6. Resource clumps
+    # Resource clumps
     for rc in state.resource_clumps:
         px, py = rc.x * TILE, rc.y * TILE
         if objects_sheet:
             sprite = get_resource_clump_sprite(
                 objects_sheet, rc.parent_sheet_index, rc.width, rc.height
             )
-            canvas.paste(sprite, (px, py), sprite)
+            # Sort by bottom edge of clump
+            sort_y = rc.y + rc.height - 1
+            render_queue.append((sort_y, lambda s=sprite, x=px, y=py: canvas.paste(s, (x, y), s)))
         else:
             color = (101, 67, 33, 200) if rc.parent_sheet_index in (600, 602) else (128, 128, 128, 200)
-            draw = ImageDraw.Draw(canvas)
             w, h = rc.width * TILE, rc.height * TILE
-            draw.rectangle([px, py, px + w - 1, py + h - 1], fill=color)
+            sort_y = rc.y + rc.height - 1
+            render_queue.append((sort_y, lambda c=color, x=px, y=py, ww=w, hh=h:
+                ImageDraw.Draw(canvas).rectangle([x, y, x + ww - 1, y + hh - 1], fill=c)))
 
-    # 7. Fences
+    # Fences
     fence_positions = {(f.x, f.y) for f in state.fences}
     fence_by_pos = {(f.x, f.y): f for f in state.fences}
     for f in state.fences:
         sheet = _sheets.get(f"fences/Fence{f.which_type}")
         if not sheet and f.is_gate:
-            # Gates (whichType=4) use a neighbor's fence sheet
             for nx, ny in [(f.x-1, f.y), (f.x+1, f.y), (f.x, f.y-1), (f.x, f.y+1)]:
                 nb = fence_by_pos.get((nx, ny))
                 if nb and not nb.is_gate:
@@ -173,36 +179,42 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
             sprite = get_gate_sprite(sheet, draw_sum)
         else:
             sprite = get_fence_sprite(sheet, draw_sum)
-        _paste_alpha(canvas, sprite, f.x * TILE, f.y * TILE)
+        if sprite:
+            fx, fy = f.x * TILE, f.y * TILE
+            render_queue.append((f.y, lambda s=sprite, x=fx, y=fy: _paste_alpha(canvas, s, x, y)))
 
-    # 8. Small objects (weeds, stones, placed items)
+    # Small objects (weeds, stones, placed items)
     for obj in state.objects:
-        px, py = obj.x * TILE, obj.y * TILE
         if objects_sheet:
             sprite = get_object_sprite(objects_sheet, obj.parent_sheet_index)
             if obj.flipped:
                 sprite = sprite.transpose(Image.FLIP_LEFT_RIGHT)
-            _paste_alpha(canvas, sprite, px, py)
+            px, py = obj.x * TILE, obj.y * TILE
+            render_queue.append((obj.y, lambda s=sprite, x=px, y=py: _paste_alpha(canvas, s, x, y)))
 
-    # 9. Big craftables (kegs, sprinklers, machines)
+    # Big craftables (kegs, sprinklers, machines)
     for obj in state.big_craftables:
-        px, py = obj.x * TILE, obj.y * TILE
         if craftables_sheet:
             sprite = get_craftable_sprite(craftables_sheet, obj.parent_sheet_index)
             if obj.flipped:
                 sprite = sprite.transpose(Image.FLIP_LEFT_RIGHT)
-            _paste_alpha(canvas, sprite, px, py)
+            px, py = obj.x * TILE, obj.y * TILE
+            render_queue.append((obj.y, lambda s=sprite, x=px, y=py: _paste_alpha(canvas, s, x, y)))
 
-    # 10. Trees
+    # Trees
     for t in state.trees:
         sprite = get_tree_sprite(t.tree_type, state.season, t.growth_stage, t.stump)
         if sprite:
             if t.flipped:
                 sprite = sprite.transpose(Image.FLIP_LEFT_RIGHT)
-            # Center wider sprites horizontally on the tile
             px = t.x * TILE - (sprite.width - TILE) // 2
             py = t.y * TILE
-            _paste_alpha(canvas, sprite, px, py)
+            render_queue.append((t.y, lambda s=sprite, x=px, y=py: _paste_alpha(canvas, s, x, y)))
+
+    # Render all above-ground items sorted by y (lower y draws first, higher y draws on top)
+    render_queue.sort(key=lambda item: item[0])
+    for _, draw_fn in render_queue:
+        draw_fn()
 
     # 11. Farmhouse (fixed map feature, not in save XML building list)
     farmhouse = get_farmhouse_sprite(state.house_upgrade_level)
