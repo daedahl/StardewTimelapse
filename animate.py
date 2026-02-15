@@ -5,14 +5,11 @@ import argparse
 import subprocess
 import sys
 from pathlib import Path
-from PIL import Image
 import imageio_ffmpeg
 
 DEFAULT_FRAMES_DIR = Path(__file__).parent / "frames"
 DEFAULT_OUTPUT_DIR = Path(__file__).parent / "output"
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()  # bundled binary, no snap restrictions
-
-FRAME_DURATION_MS = 667  # 0.667s per frame
 
 
 def get_frames(frames_dir: Path) -> list[Path]:
@@ -23,81 +20,60 @@ def get_frames(frames_dir: Path) -> list[Path]:
     return frames
 
 
+def _run_ffmpeg(cmd: list[str], label: str):
+    result = subprocess.run(cmd, capture_output=True)
+    if result.returncode != 0:
+        print(f"{label} error: {result.stderr.decode()}", file=sys.stderr)
+        sys.exit(1)
+
+
 def make_gif(frames_dir: Path, output_dir: Path):
+    """Create GIF via ffmpeg two-pass palettegen/paletteuse (global palette, no dithering)."""
     frames = get_frames(frames_dir)
     print(f"Creating GIF from {len(frames)} frames...")
 
-    first = Image.open(frames[0])
-    w, h = first.size
-    first.close()
-
-    images = []
-    for fp in frames:
-        images.append(Image.open(fp).convert("RGB"))
-
     output_dir.mkdir(parents=True, exist_ok=True)
     gif_path = output_dir / "farm_timelapse.gif"
+    palette_path = output_dir / ".palette.png"
+    frame_pattern = str(frames_dir / "frame_%04d.png")
+    input_args = ["-framerate", "1000/667", "-i", frame_pattern]
 
-    images[0].save(
-        str(gif_path),
-        save_all=True,
-        append_images=images[1:],
-        duration=FRAME_DURATION_MS,
-        loop=0,
-        optimize=False,
+    # Pass 1: generate global palette from all frames
+    _run_ffmpeg(
+        [FFMPEG, "-y"] + input_args
+        + ["-vf", "palettegen=stats_mode=full", str(palette_path)],
+        "palettegen",
     )
+
+    # Pass 2: encode GIF using the global palette (no dithering)
+    _run_ffmpeg(
+        [FFMPEG, "-y"] + input_args
+        + ["-i", str(palette_path),
+           "-lavfi", "paletteuse=dither=none",
+           "-loop", "0", str(gif_path)],
+        "paletteuse",
+    )
+    palette_path.unlink(missing_ok=True)
+
     size_mb = gif_path.stat().st_size / 1024 / 1024
     print(f"GIF saved: {gif_path} ({size_mb:.1f} MB)")
 
 
 def make_mp4(frames_dir: Path, output_dir: Path):
-    """Create MP4 by piping raw frames to bundled ffmpeg via stdin."""
+    """Create MP4 from frame PNGs via bundled ffmpeg."""
     frames = get_frames(frames_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     mp4_path = output_dir / "farm_timelapse.mp4"
+    frame_pattern = str(frames_dir / "frame_%04d.png")
 
-    first = Image.open(frames[0])
-    w, h = first.size
-    first.close()
-
-    cmd = [
-        FFMPEG, "-y",
-        "-f", "rawvideo",
-        "-pix_fmt", "rgb24",
-        "-s", f"{w}x{h}",
-        "-r", "1000/667",
-        "-i", "pipe:0",
-        "-c:v", "libx264",
-        "-pix_fmt", "yuv420p",
-        "-crf", "18",
-        str(mp4_path)
-    ]
-
-    print(f"Encoding MP4 ({len(frames)} frames via pipe to bundled ffmpeg)...")
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE)
-
-    write_ok = True
-    try:
-        for i, fp in enumerate(frames):
-            img = Image.open(fp).convert("RGB")
-            proc.stdin.write(img.tobytes())
-            if (i + 1) % 50 == 0:
-                print(f"  Piped {i + 1}/{len(frames)} frames...")
-    except BrokenPipeError:
-        write_ok = False
-
-    try:
-        proc.stdin.close()
-    except (BrokenPipeError, OSError):
-        pass
-
-    proc.wait()
-    stderr = proc.stderr.read()
-
-    if proc.returncode != 0 or not write_ok:
-        print(f"ffmpeg error (rc={proc.returncode}): {stderr.decode()}", file=sys.stderr)
-        sys.exit(1)
+    print(f"Encoding MP4 ({len(frames)} frames)...")
+    _run_ffmpeg(
+        [FFMPEG, "-y",
+         "-framerate", "1000/667", "-i", frame_pattern,
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
+         str(mp4_path)],
+        "ffmpeg",
+    )
 
     size_mb = mp4_path.stat().st_size / 1024 / 1024
     print(f"MP4 saved: {mp4_path} ({size_mb:.1f} MB)")
