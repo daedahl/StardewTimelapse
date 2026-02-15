@@ -258,6 +258,66 @@ def get_building_sprite(building_type: str, tiles_wide: int = 0) -> Image.Image 
     return img
 
 
+BUILDING_DOOR_INFO = {
+    "Barn":         "barn",
+    "Big Barn":     "barn",
+    "Deluxe Barn":  "barn",
+    "Coop":         "coop",
+    "Big Coop":     "coop",
+    "Deluxe Coop":  "coop",
+}
+
+
+def get_animal_door_sprites(building_type: str, animal_door_x: int, animal_door_y: int,
+                            door_open: bool, bld_tile_x: int, bld_tile_y: int
+                            ) -> list[tuple[Image.Image, int, int]]:
+    """Get animal door sprite pieces for a barn or coop.
+
+    Returns a list of (sprite, pixel_x, pixel_y) tuples to paste onto the canvas.
+    The door sprites come from the bottom 16px row of the building PNG (y=112),
+    which is excluded from BUILDING_SOURCE_RECTS.
+
+    Barn doors: 32x16 closed panel from (0, 112), stacked twice for a 32x32 door.
+                When open, nothing is drawn (dark interior shows through).
+    Coop doors: 16x16 building front piece from (16, 112) always drawn.
+                16x16 closed door panel from (0, 112) drawn to the right when closed.
+    """
+    door_kind = BUILDING_DOOR_INFO.get(building_type)
+    if door_kind is None or animal_door_x < 0:
+        return []
+
+    path = ASSETS_DIR / "buildings" / (building_type + ".png")
+    if not path.exists():
+        return []
+    img = Image.open(path).convert("RGBA")
+    if img.height < 128:
+        return []
+
+    # Absolute pixel position of the animal door tile
+    door_px = (bld_tile_x + animal_door_x) * TILE
+    door_py = (bld_tile_y + animal_door_y) * TILE
+
+    results = []
+    if door_kind == "barn":
+        if not door_open:
+            # Closed barn door: 32x16 panel from (0, 112), drawn twice vertically
+            panel = img.crop((0, 112, 32, 128))
+            # Bottom panel at door tile
+            results.append((panel, door_px, door_py))
+            # Top panel one tile above
+            results.append((panel, door_px, door_py - TILE))
+    elif door_kind == "coop":
+        # Building front piece always drawn at door tile
+        front = img.crop((16, 112, 32, 128))
+        results.append((front, door_px, door_py))
+        if not door_open:
+            # Closed door panel to the right of front piece
+            panel = img.crop((0, 112, 16, 128))
+            results.append((panel, door_px + TILE, door_py))
+
+    return results
+
+
 def get_broken_greenhouse_sprite() -> Image.Image | None:
     """Load the broken greenhouse sprite from the top-left of Greenhouse.png.
 

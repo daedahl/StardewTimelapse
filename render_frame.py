@@ -11,7 +11,7 @@ from sprite_map import (
     get_hoe_dirt_sprite, get_tree_sprite, get_building_sprite,
     get_resource_clump_sprite, get_grass_sprite, get_flooring_sprite,
     get_farmhouse_sprite, compute_fence_draw_sum, get_fence_sprite,
-    get_gate_sprite, get_broken_greenhouse_sprite,
+    get_gate_sprite, get_broken_greenhouse_sprite, get_animal_door_sprites,
 )
 from farm_base import get_base, TILE, CANVAS_W, CANVAS_H
 
@@ -211,53 +211,63 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
             py = t.y * TILE
             render_queue.append((t.y, lambda s=sprite, x=px, y=py: _paste_alpha(canvas, s, x, y)))
 
-    # Render all above-ground items sorted by y (lower y draws first, higher y draws on top)
-    render_queue.sort(key=lambda item: item[0])
-    for _, draw_fn in render_queue:
-        draw_fn()
-
-    # 11. Farmhouse (fixed map feature, not in save XML building list)
+    # Farmhouse (fixed map feature, not in save XML building list)
     farmhouse = get_farmhouse_sprite(state.house_upgrade_level)
     if farmhouse:
-        canvas.paste(farmhouse, (930, 130), farmhouse)
+        # Farmhouse footprint: approx tile (58, 8) to (68, 17) — sort by bottom
+        sort_y = 17
+        render_queue.append((sort_y, lambda s=farmhouse: canvas.paste(s, (930, 130), s)))
 
-    # 12. Buildings (+ broken greenhouse if not yet repaired)
+    # Broken greenhouse fallback (if not yet repaired)
     has_greenhouse = any(b.building_type == "Greenhouse" for b in state.buildings)
     if not has_greenhouse:
-        # Render broken greenhouse at the standard farm position
         broken_gh = get_broken_greenhouse_sprite()
         if broken_gh:
-            # Standard greenhouse: tile (25, 10), 7 wide x 6 tall
-            # Bottom-align sprite to footprint bottom, same as other buildings
             gh_px = 25 * TILE
             gh_py = (10 + 6) * TILE - broken_gh.height
-            canvas.paste(broken_gh, (gh_px, gh_py), broken_gh)
+            sort_y = 10 + 6 - 1
+            render_queue.append((sort_y, lambda s=broken_gh, x=gh_px, y=gh_py: canvas.paste(s, (x, y), s)))
 
+    # Buildings
     for bld in state.buildings:
         sprite = get_building_sprite(bld.building_type, bld.width)
         if sprite:
             px = bld.x * TILE
-            # Buildings are placed at their top-left tile, but the sprite
-            # may be taller than the tile footprint (e.g. barn roof extends up).
-            # Place so the bottom of the sprite aligns with bottom of footprint.
             py = (bld.y + bld.height) * TILE - sprite.height
-            if py < 0:
-                sprite = sprite.crop((0, -py, sprite.width, sprite.height))
-                py = 0
-            if px + sprite.width > CANVAS_W:
-                sprite = sprite.crop((0, 0, CANVAS_W - px, sprite.height))
-            if py + sprite.height > CANVAS_H:
-                sprite = sprite.crop((0, 0, sprite.width, CANVAS_H - py))
-            if sprite.width > 0 and sprite.height > 0:
-                canvas.paste(sprite, (px, py), sprite)
+            sort_y = bld.y + bld.height - 1
+            door_sprites = get_animal_door_sprites(
+                bld.building_type, bld.animal_door_x, bld.animal_door_y,
+                bld.animal_door_open, bld.x, bld.y)
+
+            def draw_building(s=sprite, x=px, y=py, ds=door_sprites):
+                # Doors behind building body
+                for door_s, dx, dy in ds:
+                    canvas.paste(door_s, (dx, dy), door_s)
+                # Clamp and paste building
+                bx, by = x, y
+                bs = s
+                if by < 0:
+                    bs = bs.crop((0, -by, bs.width, bs.height)); by = 0
+                if bx + bs.width > CANVAS_W:
+                    bs = bs.crop((0, 0, CANVAS_W - bx, bs.height))
+                if by + bs.height > CANVAS_H:
+                    bs = bs.crop((0, 0, bs.width, CANVAS_H - by))
+                if bs.width > 0 and bs.height > 0:
+                    canvas.paste(bs, (bx, by), bs)
+
+            render_queue.append((sort_y, draw_building))
         else:
             # Fallback colored rectangle
             px, py = bld.x * TILE, bld.y * TILE
             w, h = bld.width * TILE, bld.height * TILE
-            draw = ImageDraw.Draw(canvas)
-            draw.rectangle([px, py, px + w - 1, py + h - 1],
-                           fill=(180, 120, 80, 200),
-                           outline=(100, 60, 30, 255))
+            sort_y = bld.y + bld.height - 1
+            render_queue.append((sort_y, lambda c=(180,120,80,200), x=px, y=py, ww=w, hh=h:
+                ImageDraw.Draw(canvas).rectangle([x, y, x+ww-1, y+hh-1], fill=c, outline=(100,60,30,255))))
+
+    # Render all above-ground items sorted by y (lower y draws first, higher y draws on top)
+    render_queue.sort(key=lambda item: item[0])
+    for _, draw_fn in render_queue:
+        draw_fn()
 
     # 13. Text overlay
     _draw_text_bar(canvas, state, frame_num)

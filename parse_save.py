@@ -62,6 +62,9 @@ class BuildingData:
     width: int
     height: int
     building_type: str
+    animal_door_x: int = -1
+    animal_door_y: int = -1
+    animal_door_open: bool = False
 
 
 @dataclass
@@ -240,12 +243,16 @@ def parse_save(xml_bytes: bytes) -> FarmState:
 
     # Parse buildings
     for bld in farm.findall("./buildings/Building"):
+        animal_door = bld.find("animalDoor")
         state.buildings.append(BuildingData(
             x=_int(bld, "tileX"),
             y=_int(bld, "tileY"),
             width=_int(bld, "tilesWide"),
             height=_int(bld, "tilesHigh"),
             building_type=_text(bld, "buildingType", ""),
+            animal_door_x=int(float(animal_door.findtext("X", "-1"))) if animal_door is not None else -1,
+            animal_door_y=int(float(animal_door.findtext("Y", "-1"))) if animal_door is not None else -1,
+            animal_door_open=_bool(bld, "animalDoorOpen"),
         ))
 
     # Parse resource clumps
