@@ -71,6 +71,7 @@ class GrassData:
     y: int
     grass_type: int
     num_weeds: int
+    grass_source_offset: int = 0
 
 
 @dataclass
@@ -205,6 +206,7 @@ def parse_save(xml_bytes: bytes) -> FarmState:
                 x=x, y=y,
                 grass_type=_int(tf, "grassType", 1),
                 num_weeds=_int(tf, "numberOfWeeds", 4),
+                grass_source_offset=_int(tf, "grassSourceOffset", 0),
             ))
         elif tf_type == "Flooring":
             state.flooring.append(FlooringData(

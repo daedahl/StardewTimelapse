@@ -9,7 +9,7 @@ from parse_save import FarmState
 from sprite_map import (
     get_crop_sprite, get_craftable_sprite, get_object_sprite,
     get_hoe_dirt_sprite, get_tree_sprite, get_building_sprite,
-    get_resource_clump_sprite, get_grass_sprite,
+    get_resource_clump_sprite, get_grass_sprite, get_flooring_sprite,
 )
 from farm_base import get_base, TILE, CANVAS_W, CANVAS_H
 
@@ -83,12 +83,16 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
     hoe_dirt_sheet = _sheets.get(hoe_dirt_name)
 
     # 2. Flooring/paths
+    flooring_sheet = _sheets.get("Flooring")
     for fl in state.flooring:
         px, py = fl.x * TILE, fl.y * TILE
-        # Simple gray path tile as placeholder
-        draw = ImageDraw.Draw(canvas)
-        draw.rectangle([px, py, px + TILE - 1, py + TILE - 1],
-                       fill=(160, 150, 140, 220))
+        if flooring_sheet:
+            sprite = get_flooring_sprite(flooring_sheet, fl.which_floor)
+            canvas.paste(sprite, (px, py), sprite)
+        else:
+            draw = ImageDraw.Draw(canvas)
+            draw.rectangle([px, py, px + TILE - 1, py + TILE - 1],
+                           fill=(160, 150, 140, 220))
 
     # 3. HoeDirt tiles (tilled soil)
     for hd in state.hoe_dirt:
@@ -120,7 +124,7 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
     for g in state.grass:
         px, py = g.x * TILE, g.y * TILE
         if grass_sheet:
-            sprite = get_grass_sprite(grass_sheet, g.grass_type)
+            sprite = get_grass_sprite(grass_sheet, g.grass_source_offset)
             _paste_alpha(canvas, sprite, px, py)
 
     # 6. Resource clumps
@@ -142,6 +146,8 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
         px, py = obj.x * TILE, obj.y * TILE
         if objects_sheet:
             sprite = get_object_sprite(objects_sheet, obj.parent_sheet_index)
+            if obj.flipped:
+                sprite = sprite.transpose(Image.FLIP_LEFT_RIGHT)
             _paste_alpha(canvas, sprite, px, py)
 
     # 8. Big craftables (kegs, sprinklers, machines)
@@ -149,13 +155,19 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
         px, py = obj.x * TILE, obj.y * TILE
         if craftables_sheet:
             sprite = get_craftable_sprite(craftables_sheet, obj.parent_sheet_index)
+            if obj.flipped:
+                sprite = sprite.transpose(Image.FLIP_LEFT_RIGHT)
             _paste_alpha(canvas, sprite, px, py)
 
     # 9. Trees
     for t in state.trees:
-        px, py = t.x * TILE, t.y * TILE
         sprite = get_tree_sprite(t.tree_type, state.season, t.growth_stage, t.stump)
         if sprite:
+            if t.flipped:
+                sprite = sprite.transpose(Image.FLIP_LEFT_RIGHT)
+            # Center wider sprites horizontally on the tile
+            px = t.x * TILE - (sprite.width - TILE) // 2
+            py = t.y * TILE
             _paste_alpha(canvas, sprite, px, py)
 
     # 10. Buildings

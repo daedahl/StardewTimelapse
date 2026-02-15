@@ -68,14 +68,12 @@ if ! git -C "$SAVE_REPO" show HEAD:"$SAVE_NAME" > /dev/null 2>&1; then
 fi
 
 # Check venv
-if [ ! -f "$VENV/bin/activate" ]; then
+PYTHON="$VENV/bin/python3"
+if [ ! -x "$PYTHON" ]; then
     echo "Error: Python venv not found at $VENV" >&2
     echo "Run: python3 -m venv $VENV && $VENV/bin/pip install lxml Pillow imageio-ffmpeg" >&2
     exit 1
 fi
-
-# Activate venv
-source "$VENV/bin/activate"
 
 FRAMES_DIR="$SCRIPT_DIR/frames/$SAVE_NAME"
 OUTPUT_DIR="$SCRIPT_DIR/output/$SAVE_NAME"
@@ -91,13 +89,13 @@ echo ""
 ASSETS_DIR="$SCRIPT_DIR/assets"
 if [ ! -d "$ASSETS_DIR" ] || [ -z "$(ls -A "$ASSETS_DIR" 2>/dev/null)" ]; then
     echo "--- Extracting game assets ---"
-    python "$SCRIPT_DIR/extract_assets.py"
+    "$PYTHON" "$SCRIPT_DIR/extract_assets.py"
     echo ""
 fi
 
 # Step 2: Render frames
 echo "--- Rendering frames ---"
-python "$SCRIPT_DIR/farm_timelapse.py" \
+"$PYTHON" "$SCRIPT_DIR/farm_timelapse.py" \
     --save-repo "$SAVE_REPO" \
     --save-file "$SAVE_NAME" \
     --frames-dir "$FRAMES_DIR"
@@ -107,9 +105,9 @@ echo ""
 echo "--- Assembling animation ---"
 ANIMATE_FLAGS="--frames-dir $FRAMES_DIR --output-dir $OUTPUT_DIR"
 case "$MODE" in
-    gif)  python "$SCRIPT_DIR/animate.py" $ANIMATE_FLAGS --gif-only ;;
-    mp4)  python "$SCRIPT_DIR/animate.py" $ANIMATE_FLAGS --mp4-only ;;
-    both) python "$SCRIPT_DIR/animate.py" $ANIMATE_FLAGS ;;
+    gif)  "$PYTHON" "$SCRIPT_DIR/animate.py" $ANIMATE_FLAGS --gif-only ;;
+    mp4)  "$PYTHON" "$SCRIPT_DIR/animate.py" $ANIMATE_FLAGS --mp4-only ;;
+    both) "$PYTHON" "$SCRIPT_DIR/animate.py" $ANIMATE_FLAGS ;;
 esac
 
 echo ""

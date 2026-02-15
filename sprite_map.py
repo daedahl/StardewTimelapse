@@ -50,13 +50,11 @@ def get_object_sprite(objects_sheet: Image.Image,
 def get_hoe_dirt_sprite(hoe_dirt_sheet: Image.Image, is_watered: bool) -> Image.Image:
     """Get a simple tilled soil sprite.
 
-    HoeDirt sheet has different connection states. We'll use a simple
-    center tile (no neighbors) which is typically at a known position.
-    Row 0 = dry states, row 1 = watered states (approximately).
+    HoeDirt sheet is 192x64 (12 cols x 4 rows of 16x16 tiles).
+    The isolated (no neighbors) tile is at column 0.
+    Row 0 = dry, row 1 = watered.
     """
-    # Use a simple isolated dirt tile - position (4, 0) for isolated tile
-    # For watered, offset down by one tile row
-    x = 4 * TILE
+    x = 0
     y = TILE if is_watered else 0
     if x + TILE > hoe_dirt_sheet.width or y + TILE > hoe_dirt_sheet.height:
         return _placeholder(TILE, TILE, (139, 90, 43, 200))
@@ -67,71 +65,67 @@ def get_tree_sprite(tree_type: int, season: str, growth_stage: int,
                     stump: bool) -> Image.Image | None:
     """Load tree sprite for given type, season, and growth stage.
 
-    Tree sprite sheets have growth stages arranged vertically:
-    - Stage 0-3: seedling/sapling sprites (small, in lower portion)
-    - Stage 4: bush stage
-    - Stage 5: full tree with trunk + canopy
+    Tree sprite sheet layout (per 48px-wide column):
+      y=0-95    : Canopy (48x96)
+      y=96-127  : Bush/sapling (48x32)
+      y=128-143 : [sprout 16x16 | stage2 16x16 | seed 16x16]
+      y=144-159 : [stump 16x16 | leaf1 | leaf2]
+
+    For 144px-wide sheets: 3 columns of 48px (normal | shaking | mossy).
+    For 48px-wide sheets (winter, mahogany, mushroom): single column.
 
     Returns None if sprite sheet not found.
     """
-    # Map tree type to filename prefix
-    type_map = {1: "tree1", 2: "tree2", 3: "tree3", 8: "tree8"}
+    type_map = {1: "tree1", 2: "tree2", 3: "tree3", 7: "mushroom_tree", 8: "tree8"}
     prefix = type_map.get(tree_type)
     if not prefix:
         return _placeholder(TILE, TILE, (34, 120, 34, 180))
 
-    # Build filename
-    fname = f"{prefix}_{season}.png"
+    # Mushroom tree has no seasonal variants
+    if prefix == "mushroom_tree":
+        fname = f"{prefix}.png"
+    else:
+        fname = f"{prefix}_{season}.png"
     path = ASSETS_DIR / "trees" / fname
     if not path.exists():
-        # Fallback: try spring
-        path = ASSETS_DIR / "trees" / f"{prefix}_spring.png"
+        # Fallback: try spring (not applicable for mushroom_tree)
+        if prefix != "mushroom_tree":
+            path = ASSETS_DIR / "trees" / f"{prefix}_spring.png"
         if not path.exists():
             return _placeholder(TILE * 3, TILE * 6, (34, 120, 34, 180))
 
     sheet = Image.open(path).convert("RGBA")
 
     if stump:
-        # Stump sprite is typically at bottom-left area of sheet
-        # Tree stump: a small portion around (0, sheet.height - 32)
-        sw, sh = TILE, 32
-        sx = 0
-        sy = max(0, sheet.height - 64)
-        return sheet.crop((sx, sy, sx + sw, min(sy + sh, sheet.height)))
+        # Stump: 16x16 at (0, 144)
+        sy = 144
+        if sy + TILE > sheet.height:
+            return _placeholder(TILE, TILE, (101, 67, 33, 200))
+        return sheet.crop((0, sy, TILE, sy + TILE))
 
     if growth_stage <= 0:
-        # Seed: tiny sprite, first stage area
-        # Typically a small 16x16 at the seed position
-        return sheet.crop((0, 0, min(TILE, sheet.width), min(TILE, sheet.height)))
-    elif growth_stage <= 2:
-        # Sprout: slightly larger
-        y_off = TILE * growth_stage
-        return sheet.crop((0, y_off, min(TILE, sheet.width),
-                          min(y_off + 32, sheet.height)))
+        # Seed: 16x16 at (32, 128)
+        return sheet.crop((32, 128, 48, 144))
+    elif growth_stage == 1:
+        # Sprout: 16x16 at (0, 128)
+        return sheet.crop((0, 128, 16, 144))
+    elif growth_stage == 2:
+        # Stage 2: 16x16 at (16, 128)
+        return sheet.crop((16, 128, 32, 144))
     elif growth_stage <= 4:
-        # Bush/small tree
-        w = min(TILE * 2, sheet.width)
-        y_off = TILE * 3
-        return sheet.crop((0, y_off, w, min(y_off + 48, sheet.height)))
+        # Bush/sapling: 48x32 at (0, 96)
+        return sheet.crop((0, 96, 48, 128))
     else:
-        # Full grown tree (stage 5) - large canopy + trunk
-        # The full tree sprite is a composite:
-        # - Canopy/top: large area (48x48 typically) at top of sheet
-        # - Trunk: narrow 16x32 below
-        # For simplicity, extract a reasonable bounding box
-        # Full tree canopy is typically 48x80 in the sprite sheet
-        # Located at approximately the right portion of the sheet
-        tree_w = min(48, sheet.width)
-        tree_h = min(80, sheet.height)
-        # The tree top is at (0, sheet.height - tree_h - 16) approximately
-        # Actually, let's use a simpler approach: take the bottom-right area
-        # for canopy. The layout varies by tree type.
-
-        # Common layout: canopy at column 0, rows vary
-        # We'll grab a generous portion from the middle of the sheet
-        cx = 0
-        cy = max(0, sheet.height - tree_h)
-        return sheet.crop((cx, cy, cx + tree_w, cy + tree_h))
+        # Full tree (stage 5+): composite canopy + stump
+        # Canopy: 48x96 at (0, 0)
+        canopy = sheet.crop((0, 0, 48, 96))
+        # Stump: 16x16 at (0, 144)
+        stump_sprite = sheet.crop((0, 144, TILE, 160))
+        # Composite into 48x112: canopy on top, stump centered at bottom
+        composite = Image.new("RGBA", (48, 112), (0, 0, 0, 0))
+        composite.paste(canopy, (0, 0), canopy)
+        composite.paste(stump_sprite, (TILE, 96), stump_sprite)
+        return composite
 
 
 def get_building_sprite(building_type: str) -> Image.Image | None:
@@ -168,16 +162,36 @@ def get_resource_clump_sprite(objects_sheet: Image.Image,
     return objects_sheet.crop((x, y, x + w, y + h))
 
 
-def get_grass_sprite(grass_sheet: Image.Image, grass_type: int) -> Image.Image:
-    """Get a grass tuft sprite."""
-    # Grass sheet has tufts arranged in rows by type
-    # Each tuft is approximately 16x20, we'll grab 16x16
+def get_grass_sprite(grass_sheet: Image.Image, grass_source_offset: int) -> Image.Image:
+    """Get a grass tuft sprite.
+
+    The grass.png sheet is 60x240+. grassSourceOffset from save data is a Y
+    pixel offset giving each tile a different tuft for visual variety.
+    Each tuft is approximately 15x20 pixels.
+    """
     x = 0
-    y = 0
-    if x + TILE > grass_sheet.width or y + TILE > grass_sheet.height:
+    y = grass_source_offset
+    w = min(15, grass_sheet.width)
+    h = min(y + 20, grass_sheet.height) - y
+    if y >= grass_sheet.height or w <= 0 or h <= 0:
         return _placeholder(TILE, TILE, (34, 139, 34, 150))
-    return grass_sheet.crop((x, y, min(x + TILE, grass_sheet.width),
-                            min(y + 20, grass_sheet.height)))
+    return grass_sheet.crop((x, y, x + w, y + h))
+
+
+def get_flooring_sprite(flooring_sheet: Image.Image, which_floor: int) -> Image.Image:
+    """Get a flooring/path tile sprite.
+
+    Flooring.png is 256x256. Each flooring type occupies a 4x4 tile block
+    (64x64 pixels). 4 blocks per row (256/64=4). We grab the isolated
+    center tile (offset 16,16 within the block).
+    """
+    block_x = (which_floor % 4) * 64
+    block_y = (which_floor // 4) * 64
+    x = block_x + TILE
+    y = block_y + TILE
+    if x + TILE > flooring_sheet.width or y + TILE > flooring_sheet.height:
+        return _placeholder(TILE, TILE, (160, 150, 140, 220))
+    return flooring_sheet.crop((x, y, x + TILE, y + TILE))
 
 
 def _placeholder(w: int, h: int, color: tuple) -> Image.Image:

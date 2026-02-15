@@ -39,6 +39,7 @@ XNB_FILES = {
         "TerrainFeatures/tree8_summer",
         "TerrainFeatures/tree8_fall",
         "TerrainFeatures/tree8_winter",
+        "TerrainFeatures/mushroom_tree",
     ],
     "buildings": [
         "Buildings/Barn",
