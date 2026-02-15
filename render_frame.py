@@ -12,8 +12,9 @@ from sprite_map import (
     get_resource_clump_sprite, get_grass_sprite, get_flooring_sprite,
     get_farmhouse_sprite, compute_fence_draw_sum, get_fence_sprite,
     get_gate_sprite, get_broken_greenhouse_sprite, get_animal_door_sprites,
+    get_bush_sprite,
 )
-from farm_base import get_base, TILE, CANVAS_W, CANVAS_H
+from farm_base import get_base, get_front_overlay, TILE, CANVAS_W, CANVAS_H
 
 ASSETS_DIR = Path(__file__).parent / "assets"
 TEXT_BAR_H = 40
@@ -211,6 +212,22 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
             py = t.y * TILE
             render_queue.append((t.y, lambda s=sprite, x=px, y=py: _paste_alpha(canvas, s, x, y)))
 
+    # Bushes
+    bushes_sheet = _sheets.get("bushes")
+    for bush in state.bushes:
+        if not bushes_sheet:
+            continue
+        bush_season = state.season
+        if bush.override_season >= 0:
+            bush_season = ["spring", "summer", "fall", "winter"][bush.override_season]
+        sprite = get_bush_sprite(bushes_sheet, bush.size, bush_season, bush.tile_sheet_offset)
+        if sprite:
+            if bush.flipped:
+                sprite = sprite.transpose(Image.FLIP_LEFT_RIGHT)
+            px = bush.x * TILE
+            py = bush.y * TILE
+            render_queue.append((bush.y, lambda s=sprite, x=px, y=py: _paste_alpha(canvas, s, x, y)))
+
     # Farmhouse (fixed map feature, not in save XML building list)
     farmhouse = get_farmhouse_sprite(state.house_upgrade_level)
     if farmhouse:
@@ -268,6 +285,11 @@ def render_frame(state: FarmState, frame_num: int) -> Image.Image:
     render_queue.sort(key=lambda item: item[0])
     for _, draw_fn in render_queue:
         draw_fn()
+
+    # Front layer overlay (tree canopies, cliff overhangs, decorative foliage)
+    front = get_front_overlay(state.season)
+    if front:
+        canvas.paste(front, (0, 0), front)
 
     # 13. Text overlay
     _draw_text_bar(canvas, state, frame_num)

@@ -405,6 +405,43 @@ def get_farmhouse_sprite(upgrade_level: int) -> Image.Image | None:
     return sheet.crop((0, top, 160, top + 144))
 
 
+SEASON_INDEX = {"spring": 0, "summer": 1, "fall": 2, "winter": 3}
+
+
+def get_bush_sprite(bushes_sheet: Image.Image, size: int, season: str,
+                    tile_sheet_offset: int = 0) -> Image.Image | None:
+    """Get a bush sprite from the bushes.png sprite sheet.
+
+    Bush sprite sheet layout (from decompiled Bush.cs sourceRect):
+      Season Y base = seasonIndex * 48  (3 rows of 16px per season)
+      - Size 0 (small):  16x32 at (tileSheetOffset*64, seasonY)
+      - Size 1 (medium): 32x32 at (tileSheetOffset*64, seasonY + 32)
+      - Size 2 (large):  48x48 at (0, seasonY + 64)
+    """
+    season_idx = SEASON_INDEX.get(season, 0)
+    season_y = season_idx * 48
+
+    if size == 0 or size == 3:
+        x = tile_sheet_offset * 64
+        y = season_y
+        w, h = 16, 32
+    elif size == 1:
+        x = tile_sheet_offset * 64
+        y = season_y + 32
+        w, h = 32, 32
+    elif size == 2:
+        x = 0
+        y = season_y + 64
+        w, h = 48, 48
+    else:
+        return None
+
+    if x + w > bushes_sheet.width or y + h > bushes_sheet.height:
+        return None
+
+    return bushes_sheet.crop((x, y, x + w, y + h))
+
+
 def _placeholder(w: int, h: int, color: tuple) -> Image.Image:
     """Create a solid-color placeholder sprite."""
     img = Image.new("RGBA", (w, h), color)

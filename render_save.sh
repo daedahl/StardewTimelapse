@@ -6,7 +6,7 @@ SAVES_DIR="$(dirname "$SCRIPT_DIR")"
 VENV="$SCRIPT_DIR/.venv"
 
 usage() {
-    echo "Usage: $(basename "$0") [-g|-m|-b] <SaveDirName>"
+    echo "Usage: $(basename "$0") [-g|-m|-b] [-f] <SaveDirName>"
     echo ""
     echo "Render a farm timelapse from a git-tracked Stardew Valley save."
     echo ""
@@ -14,6 +14,7 @@ usage() {
     echo "  -g    Output GIF only"
     echo "  -m    Output MP4 only"
     echo "  -b    Output both GIF and MP4 (default)"
+    echo "  -f    Force re-render all frames (deletes existing frames)"
     echo ""
     echo "The save directory is looked up in: $SAVES_DIR/"
     echo "Output goes to: $SCRIPT_DIR/output/<SaveDirName>/"
@@ -32,11 +33,13 @@ usage() {
 
 # Parse flags
 MODE="both"
-while getopts "gmb" opt; do
+FORCE=0
+while getopts "gmbf" opt; do
     case "$opt" in
         g) MODE="gif" ;;
         m) MODE="mp4" ;;
         b) MODE="both" ;;
+        f) FORCE=1 ;;
         *) usage ;;
     esac
 done
@@ -93,7 +96,11 @@ if [ ! -d "$ASSETS_DIR" ] || [ -z "$(ls -A "$ASSETS_DIR" 2>/dev/null)" ]; then
     echo ""
 fi
 
-# Step 2: Render frames
+# Step 2: Render frames (delete existing frames if -f)
+if [ "$FORCE" -eq 1 ] && [ -d "$FRAMES_DIR" ]; then
+    echo "--- Force mode: removing existing frames ---"
+    rm -rf "$FRAMES_DIR"
+fi
 echo "--- Rendering frames ---"
 "$PYTHON" "$SCRIPT_DIR/farm_timelapse.py" \
     --save-repo "$SAVE_REPO" \

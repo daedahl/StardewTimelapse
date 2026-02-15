@@ -22,6 +22,7 @@ XNB_FILES = {
         "TerrainFeatures/grass",
         "TerrainFeatures/Flooring",
         "LooseSprites/Cursors",
+        "TileSheets/bushes",
     ],
     "trees": [
         "TerrainFeatures/tree1_spring",

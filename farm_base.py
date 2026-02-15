@@ -133,3 +133,25 @@ def get_base(season: str) -> Image.Image:
     if season not in _BASE_CACHE:
         _BASE_CACHE[season] = render_base(season)
     return _BASE_CACHE[season].copy()
+
+
+# Cache front overlays per season
+_FRONT_CACHE: dict[str, Image.Image | None] = {}
+
+
+def get_front_overlay(season: str) -> Image.Image | None:
+    """Get (cached) front layer overlay for a season.
+
+    Returns the Front + AlwaysFront + AlwaysFront2 overlay if available,
+    or None if the overlay hasn't been generated yet.
+    """
+    if season not in _FRONT_CACHE:
+        path = ASSETS_DIR / "base" / f"front_{season}.png"
+        if path.exists():
+            img = Image.open(path).convert("RGBA")
+            if img.size != (CANVAS_W, CANVAS_H):
+                img = img.crop((0, 0, CANVAS_W, CANVAS_H))
+            _FRONT_CACHE[season] = img
+        else:
+            _FRONT_CACHE[season] = None
+    return _FRONT_CACHE[season]

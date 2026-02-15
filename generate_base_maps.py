@@ -276,8 +276,13 @@ def _tile_crop(sheet: Image.Image, tile_index: int, ts_info: dict) -> Image.Imag
     return sheet.crop((x, y, x + tw, y + th))
 
 
-def render_base_map(tbin_data: dict, season: str) -> Image.Image:
-    """Render the Back and Buildings layers for a given season."""
+def render_base_map(tbin_data: dict, season: str,
+                    layers: list[str] | None = None) -> Image.Image:
+    """Render specified tBIN layers for a given season.
+
+    Args:
+        layers: Layer names to render. Defaults to ["Back", "Buildings"].
+    """
     tilesheets = tbin_data["tilesheets"]
 
     # Load tile sheet images for this season
@@ -286,7 +291,7 @@ def render_base_map(tbin_data: dict, season: str) -> Image.Image:
         img = _load_tilesheet_image(ts["image"], season)
         ts_images.append(img)
 
-    target_layers = ["Back", "Buildings"]
+    target_layers = layers if layers is not None else ["Back", "Buildings"]
 
     # Determine canvas size from the first layer
     first_layer = tbin_data["layers"][0]
@@ -338,12 +343,19 @@ def main():
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
+    front_layers = ["Front", "AlwaysFront", "AlwaysFront2"]
+
     for season in SEASONS:
         print(f"\nRendering {season}...")
         img = render_base_map(tbin_data, season)
         out_path = OUTPUT_DIR / f"{season}.png"
         img.save(out_path)
         print(f"  -> {out_path} ({img.size[0]}x{img.size[1]})")
+
+        front = render_base_map(tbin_data, season, layers=front_layers)
+        front_path = OUTPUT_DIR / f"front_{season}.png"
+        front.save(front_path)
+        print(f"  -> {front_path} ({front.size[0]}x{front.size[1]})")
 
     print("\nDone! Base maps saved to assets/base/")
 

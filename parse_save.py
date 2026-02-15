@@ -93,6 +93,16 @@ class FlooringData:
 
 
 @dataclass
+class BushData:
+    x: int
+    y: int
+    size: int               # 0=small, 1=medium, 2=large
+    tile_sheet_offset: int  # 0 or 1 (sprite variant)
+    flipped: bool
+    override_season: int    # -1 = use current season, 0-3 = spring/summer/fall/winter
+
+
+@dataclass
 class FarmState:
     season: str
     day: int
@@ -106,6 +116,7 @@ class FarmState:
     resource_clumps: list[ResourceClumpData] = field(default_factory=list)
     grass: list[GrassData] = field(default_factory=list)
     flooring: list[FlooringData] = field(default_factory=list)
+    bushes: list[BushData] = field(default_factory=list)
     house_upgrade_level: int = 0
 
 
@@ -266,6 +277,20 @@ def parse_save(xml_bytes: bytes) -> FarmState:
             width=_int(rc, "width", 2),
             height=_int(rc, "height", 2),
             parent_sheet_index=_int(rc, "parentSheetIndex"),
+        ))
+
+    # Parse large terrain features (bushes)
+    for ltf in farm.findall("./largeTerrainFeatures/LargeTerrainFeature"):
+        pos = ltf.find("tilePosition")
+        if pos is None:
+            continue
+        state.bushes.append(BushData(
+            x=int(float(pos.findtext("X", "0"))),
+            y=int(float(pos.findtext("Y", "0"))),
+            size=_int(ltf, "size", 0),
+            tile_sheet_offset=_int(ltf, "tileSheetOffset", 0),
+            flipped=_bool(ltf, "flipped"),
+            override_season=_int(ltf, "overrideSeason", -1),
         ))
 
     return state
