@@ -156,7 +156,7 @@ def parse_save(xml_bytes: bytes) -> FarmState:
                       house_upgrade_level=house_upgrade_level)
 
     # Parse objects (small objects + big craftables + fences)
-    for item in farm.findall(".//objects/item"):
+    for item in farm.findall("./objects/item"):
         key = item.find("key/Vector2")
         obj = item.find("value/Object")
         if key is None or obj is None:
@@ -188,7 +188,7 @@ def parse_save(xml_bytes: bytes) -> FarmState:
             state.objects.append(od)
 
     # Parse terrain features
-    for item in farm.findall(".//terrainFeatures/item"):
+    for item in farm.findall("./terrainFeatures/item"):
         key = item.find("key/Vector2")
         tf = item.find("value/TerrainFeature")
         if key is None or tf is None:
@@ -239,7 +239,7 @@ def parse_save(xml_bytes: bytes) -> FarmState:
             ))
 
     # Parse buildings
-    for bld in farm.findall(".//buildings/Building"):
+    for bld in farm.findall("./buildings/Building"):
         state.buildings.append(BuildingData(
             x=_int(bld, "tileX"),
             y=_int(bld, "tileY"),
@@ -249,7 +249,7 @@ def parse_save(xml_bytes: bytes) -> FarmState:
         ))
 
     # Parse resource clumps
-    for rc in farm.findall(".//resourceClumps/ResourceClump"):
+    for rc in farm.findall("./resourceClumps/ResourceClump"):
         tile = rc.find("tile")
         if tile is None:
             continue

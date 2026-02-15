@@ -21,7 +21,7 @@ def get_crop_sprite(crops_sheet: Image.Image, row_in_sprite_sheet: int,
     y = row_in_sprite_sheet * 32
     # Bounds check
     if x + TILE > crops_sheet.width or y + 32 > crops_sheet.height:
-        return _placeholder(TILE, 32, (0, 180, 0, 180))
+        return None
     return crops_sheet.crop((x, y, x + TILE, y + 32))
 
 
@@ -206,6 +206,16 @@ def get_tree_sprite(tree_type: int, season: str, growth_stage: int,
         return composite
 
 
+BUILDING_SOURCE_RECTS = {
+    "Barn":         (0, 0, 112, 112),
+    "Big Barn":     (0, 0, 112, 112),
+    "Deluxe Barn":  (0, 0, 112, 112),
+    "Coop":         (0, 0, 96, 112),
+    "Big Coop":     (0, 0, 96, 112),
+    "Deluxe Coop":  (0, 0, 96, 112),
+}
+
+
 def get_building_sprite(building_type: str, tiles_wide: int = 0) -> Image.Image | None:
     """Load a building PNG by type name.
 
@@ -217,6 +227,7 @@ def get_building_sprite(building_type: str, tiles_wide: int = 0) -> Image.Image 
 
     For most buildings we crop to (0, 0, tilesWide*16, height/2).
     The Greenhouse is special: the repaired sprite is in the bottom-left.
+    Barns and Coops use known source rects to exclude animal door sprites.
     """
     path = ASSETS_DIR / "buildings" / (building_type + ".png")
     if not path.exists():
@@ -233,6 +244,11 @@ def get_building_sprite(building_type: str, tiles_wide: int = 0) -> Image.Image 
     if building_type == "Greenhouse":
         half_h = img.height // 2
         return img.crop((0, half_h, 112, img.height))
+
+    # Known building source rects (excludes animal door sprites at bottom)
+    if building_type in BUILDING_SOURCE_RECTS:
+        rect = BUILDING_SOURCE_RECTS[building_type]
+        return img.crop(rect)
 
     # Other buildings: crop to left tilesWide*16, top half
     crop_w = tiles_wide * TILE if tiles_wide > 0 else img.width
