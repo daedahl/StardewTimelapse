@@ -2,6 +2,10 @@
 
 Renders animated timelapses of Stardew Valley farms from git-tracked save directories.
 
+## User Policy
+
+Check allowed permissions before asking user to run a command.
+
 ## Architecture
 
 Pipeline: **XNB extraction → save XML parsing → frame rendering → animation assembly**
@@ -17,10 +21,13 @@ See `README.md` for full details.
 | `render_frame.py` | Composites sprites onto canvas (Pillow) |
 | `sprite_map.py` | Maps game IDs to sprite sheet pixel regions |
 | `farm_base.py` | Renders seasonal base terrain |
-| `animate.py` | Frames → GIF (Pillow) + MP4 (imageio-ffmpeg pipe) |
+| `animate.py` | Frames → GIF + MP4 (two-pass/single-pass ffmpeg via imageio-ffmpeg) |
 | `extract_assets.py` | Orchestrates XNB → PNG extraction |
 | `extract_xnb.mjs` | Node.js XNB extractor (xnb-js package) |
 | `render_save.sh` | Bash wrapper — `./render_save.sh [-g|-m|-b] <SaveDirName>` |
+| `generate_base_maps.py` | tBIN parser — `Farm.tbin` → seasonal base map + front overlay PNGs |
+| `ASSET_EXTRACTION.md` | Detailed asset extraction guide — sprite sheet layouts, XNB source paths, full file tree |
+| `FUTURE_WORK.md` | Planned rendering features not yet implemented |
 
 ## Running
 

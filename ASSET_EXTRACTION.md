@@ -63,7 +63,7 @@ extract_assets.py
     │    3. Run: node extract_xnb.mjs <xnb_path> <output.png>
     │
     ▼
-assets/                          (45 PNGs, gitignored)
+assets/                          (59 PNGs + 1 tBIN, gitignored)
 ├── crops.png                    ← TileSheets/crops.xnb
 ├── Craftables.png               ← TileSheets/Craftables.xnb
 ├── springobjects.png            ← Maps/springobjects.xnb
@@ -73,6 +73,8 @@ assets/                          (45 PNGs, gitignored)
 ├── grass.png                    ← TerrainFeatures/grass.xnb
 ├── Flooring.png                 ← TerrainFeatures/Flooring.xnb
 ├── Cursors.png                  ← LooseSprites/Cursors.xnb
+├── bushes.png                   ← TileSheets/bushes.xnb
+├── Farm.tbin                    ← Maps/Farm.xnb
 ├── trees/
 │   ├── tree1_spring.png         ← TerrainFeatures/tree1_spring.xnb
 │   ├── tree1_summer.png         ← ...
@@ -88,7 +90,8 @@ assets/                          (45 PNGs, gitignored)
 │   ├── tree8_spring.png
 │   ├── tree8_summer.png
 │   ├── tree8_fall.png
-│   └── tree8_winter.png
+│   ├── tree8_winter.png
+│   └── mushroom_tree.png       ← TerrainFeatures/mushroom_tree.xnb
 ├── buildings/
 │   ├── Barn.png                 ← Buildings/Barn.xnb
 │   ├── Big Barn.png             ← Buildings/Big Barn.xnb
@@ -107,11 +110,24 @@ assets/                          (45 PNGs, gitignored)
 │   ├── Slime Hutch.png
 │   ├── Fish Pond.png
 │   └── houses.png
+├── fences/
+│   ├── Fence1.png               ← LooseSprites/Fence1.xnb (wood)
+│   ├── Fence2.png               ← LooseSprites/Fence2.xnb (stone)
+│   ├── Fence3.png               ← LooseSprites/Fence3.xnb (iron)
+│   └── Fence5.png               ← LooseSprites/Fence5.xnb (hardwood)
 └── seasonal/
-    ├── spring_outdoorsTileSheet.png  ← Maps/spring_outdoorsTileSheet.xnb
+    ├── spring_outdoorsTileSheet.png       ← Maps/spring_outdoorsTileSheet.xnb
     ├── summer_outdoorsTileSheet.png
     ├── fall_outdoorsTileSheet.png
-    └── winter_outdoorsTileSheet.png
+    ├── winter_outdoorsTileSheet.png
+    ├── spring_outdoorTileSheet_extra.png  ← Maps/spring_outdoorTileSheet_extra.xnb
+    ├── summer_outdoorTileSheet_extra.png
+    ├── fall_outdoorTileSheet_extra.png
+    ├── winter_outdoorTileSheet_extra.png
+    ├── spring_outdoorsTileSheet2.png      ← Maps/spring_outdoorsTileSheet2.xnb
+    ├── summer_outdoorsTileSheet2.png
+    ├── fall_outdoorsTileSheet2.png
+    └── winter_outdoorsTileSheet2.png
 ```
 
 ## Running Extraction
@@ -140,14 +156,18 @@ These are the sprite sheet conventions used by the game and referenced by `sprit
 | `grass.png` | 16×16 | By grass type ID | Simple offset lookup |
 | `tree*.png` | Variable | Growth stage regions within sheet | Seed/sprout/bush/full tree |
 | `buildings/*.png` | Variable | One PNG per building type | Full building sprite, no grid |
-| `seasonal/*TileSheet.png` | 16×16 | Large tile map | Not yet used for base map rendering |
+| `Flooring.png` | 16×16 | 4 columns × many rows | `whichFloor` from save XML |
+| `Fence*.png` | 16×32 | Fixed positions by draw-sum | Adjacency-based fence sprites |
+| `bushes.png` | Variable | Regions by size (small/medium/large) | Seasonal variants |
+| `houses.png` | Variable | Stacked vertically by upgrade level | Farmhouse upgrade levels 0-2 |
+| `seasonal/*TileSheet.png` | 16×16 | Large tile map | Used by `generate_base_maps.py` for base terrain |
 
 ## Additional Assets Available (Not Yet Extracted)
 
 The `Content/` directory has many more assets we could extract in the future:
 
-- `TerrainFeatures/mushroom_tree.xnb`, `mystic_tree.xnb` — special tree types
-- `TerrainFeatures/tree3_spring.xnb` — pine tree spring variant (currently missing from our list)
+- `TerrainFeatures/mystic_tree.xnb` — special tree type
+- `TerrainFeatures/tree4_*.xnb` — fruit tree sprite sheets
 - `Buildings/` — obelisks, Gold Clock, Junimo Hut, cabins, Pet Bowl, Mailbox
 - `Characters/` — NPC and animal sprites
 - `Portraits/` — NPC portrait art
