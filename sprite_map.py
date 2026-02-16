@@ -277,10 +277,15 @@ def get_animal_door_sprites(building_type: str, animal_door_x: int, animal_door_
     The door sprites come from the bottom 16px row of the building PNG (y=112),
     which is excluded from BUILDING_SOURCE_RECTS.
 
-    Barn doors: 32x16 closed panel from (0, 112), stacked twice for a 32x32 door.
-                When open, nothing is drawn (dark interior shows through).
-    Coop doors: 16x16 building front piece from (16, 112) always drawn.
-                16x16 closed door panel from (0, 112) drawn to the right when closed.
+    Barn doors (bottom row has three 32x16 sprites):
+      (0, 112)  — door panel (sliding planks)
+      (32, 112) — top frame (dark interior with arch top)
+      (64, 112) — bottom frame (dark interior with threshold)
+      Open: frame sprites only. Closed: frame sprites then panel on top.
+    Coop doors (bottom row has two 16x16 sprites):
+      (0, 112)  — door panel (sliding planks)
+      (16, 112) — door frame (surround with dark opening)
+      Frame always drawn; panel drawn 4px right of frame when closed.
     """
     door_kind = BUILDING_DOOR_INFO.get(building_type)
     if door_kind is None or animal_door_x < 0:
@@ -299,21 +304,24 @@ def get_animal_door_sprites(building_type: str, animal_door_x: int, animal_door_
 
     results = []
     if door_kind == "barn":
+        # Frame sprites (dark interior arch and threshold) — always drawn
+        top_frame = img.crop((32, 112, 64, 128))
+        bot_frame = img.crop((64, 112, 96, 128))
+        results.append((top_frame, door_px, door_py - TILE))
+        results.append((bot_frame, door_px, door_py))
         if not door_open:
-            # Closed barn door: 32x16 panel from (0, 112), drawn twice vertically
+            # Closed: panel drawn on top of frame sprites
             panel = img.crop((0, 112, 32, 128))
-            # Bottom panel at door tile
             results.append((panel, door_px, door_py))
-            # Top panel one tile above
             results.append((panel, door_px, door_py - TILE))
     elif door_kind == "coop":
-        # Building front piece always drawn at door tile
+        # Door frame always drawn at door tile
         front = img.crop((16, 112, 32, 128))
         results.append((front, door_px, door_py))
         if not door_open:
-            # Closed door panel to the right of front piece
+            # Closed: panel 4px right (16 game-px / 4x scale = 4 sprite-px)
             panel = img.crop((0, 112, 16, 128))
-            results.append((panel, door_px + TILE, door_py))
+            results.append((panel, door_px + 4, door_py))
 
     return results
 
