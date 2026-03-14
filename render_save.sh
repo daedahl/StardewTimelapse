@@ -103,8 +103,8 @@ if [ "$FORCE" -eq 1 ] && [ -d "$FRAMES_DIR" ]; then
 fi
 echo "--- Rendering frames ---"
 "$PYTHON" "$SCRIPT_DIR/farm_timelapse.py" \
-    --save-repo "$SAVE_REPO" \
-    --save-file "$SAVE_NAME" \
+    --save-name "$SAVE_NAME" \
+    --save-dir "$SAVES_DIR" \
     --frames-dir "$FRAMES_DIR"
 echo ""
 

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """One-time XNB → PNG extraction for needed sprite sheets."""
 
+import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).parent
-CONTENT_DIR = Path("/home/USERNAME/.steam/debian-installation/steamapps/common/Stardew Valley/Content")
+DEFAULT_CONTENT_DIR = Path.home() / ".steam/debian-installation/steamapps/common/Stardew Valley/Content"
 ASSETS_DIR = PROJECT_DIR / "assets"
 EXTRACT_SCRIPT = PROJECT_DIR / "extract_xnb.mjs"
 
@@ -122,7 +124,17 @@ def extract_file(xnb_rel: str, output_subdir: str, ext: str = ".png") -> bool:
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Extract Stardew Valley XNB assets to PNG.")
+    parser.add_argument("--content-dir", type=Path,
+                        default=os.environ.get("SDV_CONTENT_DIR", DEFAULT_CONTENT_DIR),
+                        help="Path to Stardew Valley Content directory")
+    args = parser.parse_args()
+
+    global CONTENT_DIR
+    CONTENT_DIR = Path(args.content_dir)
+
     print("Extracting Stardew Valley assets...")
+    print(f"Content dir: {CONTENT_DIR}")
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
 
     total = 0

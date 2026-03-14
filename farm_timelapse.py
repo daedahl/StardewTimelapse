@@ -2,6 +2,7 @@
 """Main orchestrator -- iterates git commits and renders farm frames."""
 
 import argparse
+import os
 import subprocess
 import sys
 import time
@@ -10,8 +11,7 @@ from pathlib import Path
 from parse_save import parse_save
 from render_frame import render_frame
 
-DEFAULT_SAVE_REPO = Path("/home/USERNAME/.config/StardewValley/Saves/YourFarm_123456789")
-DEFAULT_SAVE_FILE = "YourFarm_123456789"
+DEFAULT_SAVES_DIR = Path(os.environ.get("SDV_SAVES_DIR", Path.home() / ".config/StardewValley/Saves"))
 DEFAULT_FRAMES_DIR = Path(__file__).parent / "frames"
 
 
@@ -47,16 +47,16 @@ def get_save_xml(commit_hash: str, save_repo: Path, save_file: str) -> bytes:
 
 def main():
     parser = argparse.ArgumentParser(description="Render farm timelapse frames from a git-tracked save.")
-    parser.add_argument("--save-repo", type=Path, default=DEFAULT_SAVE_REPO,
-                        help="Path to the git-tracked save directory")
-    parser.add_argument("--save-file", default=DEFAULT_SAVE_FILE,
-                        help="Name of the save file inside the repo")
+    parser.add_argument("--save-name", required=True,
+                        help="Name of the save directory/file (e.g. YourFarm_123456789)")
+    parser.add_argument("--save-dir", type=Path, default=DEFAULT_SAVES_DIR,
+                        help="Parent directory containing save repos (default: ~/.config/StardewValley/Saves)")
     parser.add_argument("--frames-dir", type=Path, default=DEFAULT_FRAMES_DIR,
                         help="Output directory for rendered frames")
     args = parser.parse_args()
 
-    save_repo = args.save_repo.resolve()
-    save_file = args.save_file
+    save_repo = (args.save_dir / args.save_name).resolve()
+    save_file = args.save_name
     frames_dir = args.frames_dir.resolve()
 
     frames_dir.mkdir(parents=True, exist_ok=True)
