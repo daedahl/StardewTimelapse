@@ -69,11 +69,10 @@ Save repos live as siblings in `../` (e.g., `../YourFarm_123456789/`). Each is a
 
 **All files outside this project directory must be treated as read-only.** This includes:
 
-- **Save directories** (`../YourFarm_123456789/`, `../YourFarm_123456789/`, etc.) — managed by the systemd backup service, never modify.
+- **Save directories** (`../YourFarm_123456789/`, etc.) — managed by the systemd backup service, never modify.
 - **Steam game files** (`~/.steam/.../Stardew Valley/Content/`) — only read during asset extraction, never modify.
-- **Systemd config and backup scripts** (`../StardewValley_Saves.md`, `../sdv-backup.sh`, etc.) — reference documentation only.
 
-Do not write, edit, move, or delete any file outside of `/home/USERNAME/.config/StardewValley/Saves/StardewTimelapse/`.
+Do not write, edit, move, or delete any file outside of this project's directory.
 
 ## Reference Projects
 

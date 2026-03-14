@@ -4,9 +4,17 @@
 
 StardewTimelapse is a pipeline that turns a git-tracked Stardew Valley save directory into an animated timelapse of the farm's evolution over in-game time. Each git commit (auto-created by a systemd watcher on every save) becomes one frame, showing the farm's buildings, crops, trees, objects, and terrain as they change day by day.
 
+Stardew Valley is created by [ConcernedApe](https://www.stardewvalley.net/). This project is a fan tool and is not affiliated with or endorsed by ConcernedApe.
+
+![Farm timelapse example](https://github.com/user-attachments/assets/5d890e47-0bf5-45aa-97cc-762b0118270f)
+
 ## How
 
-Stardew Valley saves are XML files. Combined with the existing systemd + git backup system (see `../StardewValley_Saves.md`), every in-game day produces a commit. This project visualizes that history as a farm timelapse — watching the farm grow from a fresh start through multiple seasons.
+Stardew Valley saves are XML files. Combined with the systemd + git backup system (see [`save-system/`](save-system/)), every in-game day produces a commit. This project visualizes that history as a farm timelapse — watching the farm grow from a fresh start through multiple seasons.
+
+## Prerequisites: Save Backup System
+
+This project requires a git-tracked save directory with one commit per in-game day. The [`save-system/`](save-system/) directory contains everything you need: a systemd watcher, a backup script, and setup instructions. Set that up first — without it, there's no commit history to animate.
 
 ## Architecture Overview
 
@@ -114,7 +122,7 @@ Frame rate: ~1.5 fps (0.667s per frame).
 - Python 3.12+
 - Node.js 18+
 - Git (for commit iteration)
-- systemd user service + xmllint + xmlstarlet + moreutils (for the save backup system — see `../StardewValley_Saves.md`)
+- systemd user service + xmllint + xmlstarlet + moreutils (for the save backup system — see [`save-system/`](save-system/))
 
 ## Setup
 
@@ -146,3 +154,7 @@ python animate.py          # assemble GIF + MP4
 | `extract_assets.py` | Python orchestrator for XNB extraction |
 | `extract_xnb.mjs` | Node.js XNB → PNG extractor (uses xnb-js) |
 | `render_save.sh` | Bash wrapper — `./render_save.sh [-g\|-m\|-b] [-f] <SaveDirName>` (`-f` forces re-render) |
+
+## License
+
+MIT — see [LICENSE](LICENSE).

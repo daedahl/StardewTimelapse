@@ -6,13 +6,13 @@ How game sprite sheets are located, extracted, and used in this project.
 
 Stardew Valley stores its sprite sheets as `.xnb` files (Microsoft XNA Binary format with LZX compression) inside the game's `Content/` directory.
 
-**Steam installation path on this system:**
+**Typical Steam installation path on Linux:**
 
 ```
-/home/USERNAME/.steam/debian-installation/steamapps/common/Stardew Valley/Content/
+~/.steam/steam/steamapps/common/Stardew Valley/Content/
 ```
 
-This is a standard Steam-on-Linux (Debian/Ubuntu) path. The `.steam/debian-installation` symlink points to the actual Steam library root. On other systems the path may differ — check `~/.steam/steam/steamapps/common/` or your configured Steam library folders.
+On Debian/Ubuntu, `~/.steam/debian-installation` symlinks to the actual Steam library root. On other systems the path may differ — check your configured Steam library folders.
 
 The `Content/` directory contains subdirectories organized by asset type:
 
@@ -175,4 +175,4 @@ The `Content/` directory has many more assets we could extract in the future:
 
 ## Relationship to Save Backup System
 
-The git-tracked save directories that this project reads from are created by a separate systemd watcher service. See `../StardewValley_Saves.md` for that setup. The saves and the game content are two independent data sources — saves provide the farm state (what's placed where), while the Content directory provides the visual sprites (what things look like).
+The git-tracked save directories that this project reads from are created by a separate systemd watcher service. See [`save-system/`](save-system/) for that setup. The saves and the game content are two independent data sources — saves provide the farm state (what's placed where), while the Content directory provides the visual sprites (what things look like).

@@ -1,0 +1,6 @@
+[Unit]
+Description = Commit Stardew Valley save to git
+
+[Service]
+ExecStart = %h/.config/StardewValley/Saves/sdv-backup.sh %i
+Type = oneshot

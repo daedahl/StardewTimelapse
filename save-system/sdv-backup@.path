@@ -1,0 +1,8 @@
+[Unit]
+Description = Watch Stardew Valley saves path for changes
+
+[Path]
+PathChanged = %h/.config/StardewValley/Saves/%i/SaveGameInfo
+
+[Install]
+WantedBy = default.target
